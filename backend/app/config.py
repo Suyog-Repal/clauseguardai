@@ -1,15 +1,22 @@
+import json
+import re
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import Field, SecretStr, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import AliasChoices, Field, SecretStr, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from app.tools.playbook import DEFAULT_DIR
 
+LOCAL_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173"]
+
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
-    cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8",
+                                      populate_by_name=True)
+    # Either name works. An unrecognized name would silently leave only the local defaults.
+    cors_origins: Annotated[list[str], NoDecode] = Field(
+        default=LOCAL_ORIGINS, validation_alias=AliasChoices("cors_origins", "allowed_origins"))
     groq_api_key: SecretStr | None = None
     max_upload_mb: int = Field(default=10, ge=1, le=50)
     playbook_dir: Path = DEFAULT_DIR
@@ -31,6 +38,24 @@ class Settings(BaseSettings):
     parse_limit_per_minute: int = Field(default=30, ge=0)
     # Number of reverse proxies in front of the API that append X-Forwarded-For.
     trusted_proxy_hops: int = Field(default=0, ge=0, le=5)
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def read_origins(cls, value: object) -> object:
+        """Accept a JSON list or comma-separated origins, as hosting dashboards vary."""
+        if isinstance(value, str):
+            text = value.strip()
+            if not text:
+                return LOCAL_ORIGINS
+            value = json.loads(text) if text.startswith("[") else text.split(",")
+        if not isinstance(value, list):
+            return value
+        origins = [str(v).strip().strip("\"'").rstrip("/").lower() for v in value]
+        for origin in origins:
+            # Browsers send only scheme, host and port, so anything else can never match.
+            if origin != "*" and not re.fullmatch(r"https?://[^/\s,*]+", origin):
+                raise ValueError(f"{origin!r} is not an origin such as https://app.example.com")
+        return origins
 
     @field_validator("groq_api_key", mode="before")
     @classmethod

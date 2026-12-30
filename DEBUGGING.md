@@ -123,3 +123,9 @@ The Phase 3 draft had the vendor cover its own breach while the customer covered
 ### Verification
 
 All 244 backend tests, ESLint, strict TypeScript and the production build passed. Three live browser reviews of the sample ran: two completed, and one failed with the invalid output described above. The final one took 117 seconds, four model calls and about 14,900 tokens. It found six violations and marked three edits as verified. Upload, playbook, simulated rate-limit, cancellation and 375-pixel layout checks passed in headless Edge.
+
+## Production: "API offline" while health returned 200
+
+The Vercel page called the right Render address, but the replies had no `access-control-allow-origin` header, so the browser blocked them. The API accepted `http://localhost:5173`, which showed it was using its default origins. The API read only `CORS_ORIGINS`, and any other name, such as `ALLOWED_ORIGINS`, was ignored without a warning. A plain URL in `CORS_ORIGINS` also stopped startup, and a trailing slash never matched.
+
+Both names and the common formats now work, invalid origins fail with a clear message, and startup logs the allowed list. The page also gave up on the health check after 5 seconds, which is shorter than a Render cold start. Read requests now retry for up to 100 seconds.

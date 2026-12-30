@@ -101,7 +101,7 @@ Copy-Item .env.example .env
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --no-access-log
 ```
 
-GET http://127.0.0.1:8000/api/v1/health returns `{"status":"ok"}`. This checks API liveness only. CORS_ORIGINS is a JSON list of exact frontend origins. Use --no-access-log to keep raw URLs out of request logs.
+GET http://127.0.0.1:8000/api/v1/health returns `{"status":"ok"}`. This checks API liveness only. CORS_ORIGINS lists exact frontend origins, comma-separated or as a JSON list. Use --no-access-log to keep raw URLs out of request logs.
 
 ### UI
 
@@ -114,7 +114,32 @@ npm.cmd run build
 npm.cmd run dev
 ```
 
-Open http://localhost:5173 and look for “API connected”. The build runs strict type checking first. Run `npm.cmd run typecheck` separately for quicker checks. VITE_API_BASE_URL is the public API origin without /api/v1. Restart Vite after environment changes. Keep GROQ_API_KEY and GROQ_MODEL exclusively in backend/.env. GROQ_MODEL defaults to `openai/gpt-oss-120b`. A blank GROQ_API_KEY is treated as missing. Groq is called only when a review starts.
+Open http://localhost:5173 and look for “API connected”. The build runs strict type checking first. Run `npm.cmd run typecheck` separately for quicker checks. VITE_API_BASE_URL is the public API origin, without a path. Restart Vite after environment changes. Keep GROQ_API_KEY and GROQ_MODEL exclusively in backend/.env. GROQ_MODEL defaults to `openai/gpt-oss-120b`. A blank GROQ_API_KEY is treated as missing. Groq is called only when a review starts.
+
+## Deployment
+
+The UI runs on Vercel and the API on Render. Each must know the other's address.
+
+| Where | Variable | Value |
+| --- | --- | --- |
+| Vercel | `VITE_API_BASE_URL` | `https://clauseguardai-nuiv.onrender.com` |
+| Render | `CORS_ORIGINS` | `["https://clauseguardai-liart.vercel.app"]` |
+| Render | `GROQ_API_KEY` | Secret. Never add it to Vercel. |
+| Render | `GROQ_MODEL` | `openai/gpt-oss-120b` (optional) |
+
+- `VITE_API_BASE_URL` is built into the page, so redeploy the UI after changing it.
+- `ALLOWED_ORIGINS` is another name for `CORS_ORIGINS`. If both are set, `CORS_ORIGINS` wins. Plain comma-separated URLs also work. An invalid value stops the API from starting, with the reason in the log.
+- Vercel preview deployments have their own addresses and are blocked unless you list them.
+- Free Render services sleep after 15 idle minutes and take about a minute to start. The page keeps trying for 100 seconds. It repeats only read requests, never uploads or reviews.
+- `TRUSTED_PROXY_HOPS` is 0 by default, so visitors behind Render's proxy may share one review allowance. Check the real X-Forwarded-For chain before changing it: a value that is too high lets callers fake their address.
+
+To check the connection, look for `access-control-allow-origin` in the reply:
+
+```powershell
+curl.exe -i -H "Origin: https://clauseguardai-liart.vercel.app" https://clauseguardai-nuiv.onrender.com/api/v1/health
+```
+
+A 200 without that header means the browser will block the response. The API log lists `allowed_origins` at startup.
 
 ## Structure
 
@@ -123,5 +148,5 @@ Open http://localhost:5173 and look for “API connected”. The build runs stri
 - [Architecture](ARCHITECTURE.md) describes trust boundaries and planned data flow.
 - [Roadmap](IMPLEMENTATION_PLAN.md) and [debugging log](DEBUGGING.md) track delivery and verification.
 
-No persistence, authentication or deployment is configured. Use locally with synthetic or approved documents.
+No persistence or authentication is configured. Use synthetic or approved documents.
 

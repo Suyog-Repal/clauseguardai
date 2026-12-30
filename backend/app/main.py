@@ -86,6 +86,8 @@ def create_app(settings: Settings, transport: httpx.AsyncBaseTransport | None = 
                                "status": response.status_code}))
         return response
 
+    # Public values. Seeing them at startup makes a wrong setting obvious.
+    logger.info(json.dumps({"event": "startup", "allowed_origins": settings.cors_origins}))
     api.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins,
                        allow_methods=["GET", "POST"])
 

@@ -12,9 +12,19 @@ export function ErrorState({ children }: { children: ReactNode }) {
   </div>
 }
 
+/** Explains a long wait. Free hosting sleeps when idle. */
+export function Waking() {
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), 4000)
+    return () => clearTimeout(timer)
+  }, [])
+  return slow && <span>· the server may take a minute to start</span>
+}
+
 export function LoadingState() {
   return <span role="status" className="flex items-center gap-2">
-    <LoaderCircle size={15} className="motion-safe:animate-spin" />Checking API
+    <LoaderCircle size={15} className="motion-safe:animate-spin" />Checking API<Waking />
   </span>
 }
 
@@ -23,13 +33,12 @@ export function ApiStatus() {
   useEffect(() => {
     if (status !== 'loading') return
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 5000)
     let active = true
     checkHealth(controller.signal).then(
       () => { if (active) setStatus('online') },
       () => { if (active) setStatus('offline') },
     )
-    return () => { active = false; clearTimeout(timer); controller.abort() }
+    return () => { active = false; controller.abort() }
   }, [status])
 
   if (status === 'loading') return <LoadingState />

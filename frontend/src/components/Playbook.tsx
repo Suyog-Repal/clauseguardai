@@ -4,7 +4,7 @@ import {
   conditionText, getPlaybook, label, listPlaybooks,
   type Playbook as PlaybookData, type PlaybookSummary, type Rule,
 } from '../lib/playbooks'
-import { EmptyState, ErrorState } from './States'
+import { EmptyState, ErrorState, Waking } from './States'
 import { Button } from './ui/button'
 
 type State =
@@ -86,7 +86,6 @@ export function Playbook() {
 
   useEffect(() => {
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 15000)
     let active = true
     async function load(): Promise<State> {
       const all = await listPlaybooks(controller.signal)
@@ -94,12 +93,11 @@ export function Playbook() {
       return { status: 'ready', all, playbook: id ? await getPlaybook(id, controller.signal) : null }
     }
     load().then(next => { if (active) setState(next) }, () => { if (active) setState({ status: 'error' }) })
-      .finally(() => clearTimeout(timer))
-    return () => { active = false; clearTimeout(timer); controller.abort() }
+    return () => { active = false; controller.abort() }
   }, [selected, attempt])
 
   if (state.status === 'loading') return <EmptyState>
-    <span role="status" className="flex items-center gap-2"><LoaderCircle size={16} className="motion-safe:animate-spin" />Loading playbook</span>
+    <span role="status" className="flex items-center gap-2"><LoaderCircle size={16} className="motion-safe:animate-spin" />Loading playbook<Waking /></span>
   </EmptyState>
   if (state.status === 'error') return <EmptyState><div className="flex flex-col items-center gap-3">
     <ErrorState>The playbook could not be loaded.</ErrorState>

@@ -1,4 +1,27 @@
-export const base = (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\/+$/, '')
+export const base = (import.meta.env.VITE_API_BASE_URL?.trim() || 'http://127.0.0.1:8000')
+  .replace(/\/+$/, '').replace(/\/api\/v1$/, '')
+
+// A sleeping host takes about a minute to start. Until then it may hold the request,
+// return a gateway error, or send a page without CORS headers, which looks like a network error.
+const WAKE_MS = 100000
+const RETRY_MS = 3000
+
+/** Read from the API, waiting while it starts. Only for GET: uploads and reviews are never repeated. */
+export async function getAwake(path: string, signal: AbortSignal): Promise<Response> {
+  const deadline = Date.now() + WAKE_MS
+  const timeout = AbortSignal.timeout(WAKE_MS)
+  for (;;) {
+    const last = Date.now() + RETRY_MS >= deadline
+    try {
+      const response = await fetch(base + path, { signal: AbortSignal.any([signal, timeout]), cache: 'no-store' })
+      if (last || ![502, 503, 504].includes(response.status)) return response
+    } catch (error) {
+      if (last || signal.aborted || timeout.aborted) throw error
+    }
+    await new Promise(resolve => setTimeout(resolve, RETRY_MS))
+    signal.throwIfAborted()
+  }
+}
 
 export interface Revision {
   kind: 'insertion' | 'deletion' | 'move_to' | 'move_from' | 'paragraph_inserted' | 'paragraph_joined'
@@ -38,8 +61,10 @@ const errors: Record<string, string> = {
   file_too_large: 'This file exceeds the server upload limit.',
 }
 
-export function parseContract(file: File, signal: AbortSignal,
+export async function parseContract(file: File, signal: AbortSignal,
   progress: (percent: number) => void): Promise<ParsedContract> {
+  await checkHealth(signal).catch(() => { throw new Error('Cannot reach the API. Wait a minute and try again.') })
+  progress(0)
   return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest()
     const form = new FormData()
@@ -68,7 +93,7 @@ export function parseContract(file: File, signal: AbortSignal,
 }
 
 export async function checkHealth(signal: AbortSignal): Promise<void> {
-  const response = await fetch(base + '/api/v1/health', { signal, cache: 'no-store' })
+  const response = await getAwake('/api/v1/health', signal)
   const data: unknown = response.ok ? await response.json() : null
   if (!data || typeof data !== 'object' || !('status' in data) || data.status !== 'ok') {
     throw new Error('API unavailable')

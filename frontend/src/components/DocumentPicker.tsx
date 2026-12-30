@@ -12,7 +12,7 @@ export function DocumentPicker({ onPreview }: { onPreview: (active: boolean) => 
   const [error, setError] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
   const [result, setResult] = useState<ParsedContract | null>(null)
-  const [progress, setProgress] = useState<number | null>(null)
+  const [progress, setProgress] = useState<number | null>(null) // -1 while connecting
   const active = useRef<AbortController | null>(null)
 
   function reset(next: File | null = null) {
@@ -28,7 +28,7 @@ export function DocumentPicker({ onPreview }: { onPreview: (active: boolean) => 
   async function submit(document: File) {
     const controller = new AbortController()
     active.current = controller
-    setProgress(0)
+    setProgress(-1)
     setError(null)
     try {
       const parsed = await parseContract(document, controller.signal, setProgress)
@@ -83,10 +83,10 @@ export function DocumentPicker({ onPreview }: { onPreview: (active: boolean) => 
         {file ? <bdi>{file.name}</bdi> : 'Drop your contract here'}
       </h3>
       <p role="status" className="text-sm text-slate-600">{file ? fileSize(file.size) + ' · ' +
-        (progress === null ? 'Selected locally' : progress === 100 ? 'Extracting clauses…' : 'Uploading ' + progress + '%')
+        (progress === null ? 'Selected locally' : progress < 0 ? 'Connecting to the API…' : progress === 100 ? 'Extracting clauses…' : 'Uploading ' + progress + '%')
         : 'Select a single Microsoft Word document (.docx)'}</p>
       {progress !== null ? <>
-        <progress aria-label="Upload" max={100} value={progress} className="accent-blue-700" />
+        <progress aria-label="Upload" max={100} value={progress < 0 ? undefined : progress} className="accent-blue-700" />
         <Button onClick={() => reset()}>Cancel</Button>
       </> :
       <div className="mt-3 flex flex-wrap justify-center gap-2">

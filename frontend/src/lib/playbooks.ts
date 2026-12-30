@@ -1,4 +1,4 @@
-import { base } from './api'
+import { getAwake } from './api'
 
 export interface PlaybookSummary {
   id: string
@@ -44,7 +44,7 @@ export interface Playbook {
 }
 
 async function get<T>(path: string, signal: AbortSignal): Promise<T> {
-  const response = await fetch(base + '/api/v1/playbooks' + path, { signal })
+  const response = await getAwake('/api/v1/playbooks' + path, signal)
   if (!response.ok) throw new Error('Playbook request failed')
   return await response.json() as T
 }
