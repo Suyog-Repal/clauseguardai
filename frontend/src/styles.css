@@ -1,14 +1,40 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Inter Variable", sans-serif;
+  --font-sans: "Instrument Sans Variable", "Segoe UI", system-ui, sans-serif;
+  /* Contract language only, so it never blends with our commentary. */
+  --font-doc: "Source Serif 4 Variable", Georgia, serif;
+
+  --color-ground: #f1ece8;
+  --color-paper: #fffdfb;
+  --color-ink: #281f25;
+  --color-soft: #655a60;
+  --color-line: #dcd2cc;
+  --color-hair: #ebe4df;
+  --color-plum: #6d3a5d;
+  --color-plum-dark: #542947;
+  --color-shell: #35202f;
+  --color-tint: #f2e7ee;
+  --color-risk: #a02b28;
+  --color-risk-tint: #f9e8e4;
+  --color-caution: #7d5000;
+  --color-caution-tint: #f8edd5;
+  --color-good: #2b6348;
 }
 
-body {
-  background: #f6f8fc;
-  color: #10213e;
+html { color-scheme: light; scroll-padding-top: 5rem; }
+body { background: var(--color-ground); color: var(--color-ink); }
+button:enabled, summary, select { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--color-plum); outline-offset: 2px; }
+header :focus-visible { outline-color: #fff; }
+del { text-decoration-thickness: 1.5px; }
+ins { text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+summary { list-style: none; }
+summary::-webkit-details-marker { display: none; }
+details[open] > summary .chevron { transform: rotate(180deg); }
+
+@keyframes appear { from { opacity: 0; transform: translateY(4px); } }
+.appear { animation: appear .18s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation: none !important; transition: none !important; }
 }
-
-button:enabled { cursor: pointer; }
-:focus-visible { outline: 3px solid #4995ff; outline-offset: 3px; }
-

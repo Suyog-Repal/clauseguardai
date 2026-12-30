@@ -64,9 +64,16 @@ Playbooks are JSON files in backend/app/playbooks. Set `PLAYBOOK_DIR` to use ano
 
 The policy engine has no endpoint of its own. It runs as part of a contract review.
 
-## Phase 1
+## Workspace
 
-Choose or drop one DOCX in New Review. Selection stays local until you click **Upload and parse**. The preview shows the document name, size, clause count, warnings, outline and source references. Select any clause to highlight it. Replace document opens the file picker. Start over clears the current preview. Overview remains empty. Parsing needs no Groq key.
+Choose or drop one DOCX on the Review page. Selection stays local until you click **Upload and parse**. Parsing needs no Groq key.
+
+- **Contract** shows the extracted text with suggested changes in place. Switch between Markup, Original and With suggestions. Struck text is removed and plum underlined text is suggested. Plum is used instead of green because a suggestion is not an approval.
+- **Findings** can be filtered by result, suggestion or escalation. Open one for its policy, evidence, proposed wording and checks. Selecting a finding moves the contract to it, and selecting marked text opens its finding.
+- **Coverage** lists every policy, and **Activity** shows how the review ran.
+- **Overview** sums up the open contract and links to the results that need a decision.
+
+Small screens show the findings and the contract as two tabs. There is no accept or reject action yet. The open contract and its results live in the browser tab and are lost on reload.
 
 ### Tracked changes
 

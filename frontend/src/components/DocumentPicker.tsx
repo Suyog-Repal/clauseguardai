@@ -1,17 +1,17 @@
 import { useRef, useState } from 'react'
-import { FileText, FolderOpen, LockKeyhole, Trash2, Upload } from 'lucide-react'
+import { LockKeyhole, Upload, X } from 'lucide-react'
 import { Button } from './ui/button'
-import { ErrorState } from './States'
+import { ErrorState, Sheet } from './States'
 import { fileSize, selectionError } from '../lib/files'
-import { parseContract, type ParsedContract } from '../lib/api'
-import { Preview } from './Preview'
+import { parseContract } from '../lib/api'
+import { noSession, type SessionProps } from '../lib/session'
+import { Workspace } from './Workspace'
 
-export function DocumentPicker({ onPreview }: { onPreview: (active: boolean) => void }) {
+export function DocumentPicker({ session, update }: SessionProps) {
   const input = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
-  const [result, setResult] = useState<ParsedContract | null>(null)
   const [progress, setProgress] = useState<number | null>(null) // -1 while connecting
   const active = useRef<AbortController | null>(null)
 
@@ -19,10 +19,9 @@ export function DocumentPicker({ onPreview }: { onPreview: (active: boolean) => 
     active.current?.abort()
     active.current = null
     setFile(next)
-    setResult(null)
     setError(null)
     setProgress(null)
-    onPreview(false)
+    update(noSession)
   }
 
   async function submit(document: File) {
@@ -33,8 +32,7 @@ export function DocumentPicker({ onPreview }: { onPreview: (active: boolean) => 
     try {
       const parsed = await parseContract(document, controller.signal, setProgress)
       if (!controller.signal.aborted) {
-        setResult(parsed)
-        onPreview(true) // keep the file: a review sends the original again
+        update({ contract: { file: document, parsed } }) // a review sends the original file again
       }
     } catch (err) {
       if (!controller.signal.aborted) setError(err instanceof Error ? err.message : 'Upload failed.')
@@ -49,7 +47,7 @@ export function DocumentPicker({ onPreview }: { onPreview: (active: boolean) => 
   function select(files: FileList) {
     const message = selectionError(files)
     if (message) {
-      if (!result) setFile(null)
+      if (!session.contract) setFile(null)
       setError(message)
     } else reset(files.item(0))
   }
@@ -60,45 +58,43 @@ export function DocumentPicker({ onPreview }: { onPreview: (active: boolean) => 
         if (e.target.files?.length) select(e.target.files)
         e.target.value = ''
       }} />
-    {error && <div className="my-3"><ErrorState>{error}</ErrorState></div>}
-    {result && file ? <Preview key={file.name + file.lastModified + file.size} result={result} file={file} replace={() => input.current?.click()} reset={() => reset()} /> :
-    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-    <div className="flex items-center justify-between gap-3 p-5 sm:px-7">
-      <h2 className="font-semibold">Contract document</h2>
-      <span className="rounded border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600">DOCX only</span>
-    </div>
-    <div onDragOver={e => { e.preventDefault(); setDragging(true) }}
-      onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false) }}
-      onDrop={e => { e.preventDefault(); setDragging(false); if (progress === null) select(e.dataTransfer.files) }}
-      className={'mx-5 mb-6 flex min-h-72 flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed p-5 text-center sm:mx-7 ' +
-        (dragging ? 'border-blue-600 bg-blue-50' : 'border-[#c4d2e8] bg-[#f8faff]')}>
-      <div aria-hidden className="relative mb-4">
-        <div className="absolute inset-0 -rotate-12 rounded-lg border border-blue-200 bg-blue-100" />
-        <div className="relative rounded-lg border border-blue-200 bg-white px-2 py-3 text-blue-600 shadow-sm">
-          <FileText size={36} strokeWidth={1.5} />
-        </div>
-        <Upload className="absolute -right-3 -bottom-2 rounded-full bg-blue-700 p-1.5 text-white ring-2 ring-white" size={27} />
+    {session.contract ? <>
+      {error && <div className="p-3"><ErrorState>{error}</ErrorState></div>}
+      <Workspace key={session.contract.file.name + session.contract.file.lastModified + session.contract.file.size} session={session} update={update}
+        file={session.contract.file} parsed={session.contract.parsed} replace={() => input.current?.click()} reset={() => reset()} />
+    </> : <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_18rem] lg:gap-16">
+      <div>
+        <h1 className="text-3xl leading-[1.08] font-semibold tracking-tight text-balance sm:text-5xl">Review a vendor contract</h1>
+        <p className="mt-4 mb-7 max-w-prose text-soft">Compare it with your playbook, see suggested redlines in place, and decide what to change.</p>
+        {error && <div className="mb-4"><ErrorState>{error}</ErrorState></div>}
+        <section aria-label="Contract document" onDragOver={e => { e.preventDefault(); setDragging(true) }}
+          onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false) }}
+          onDrop={e => { e.preventDefault(); setDragging(false); if (progress === null) select(e.dataTransfer.files) }}
+          className={'grid items-center gap-8 rounded-lg border-2 border-dashed p-6 transition-colors sm:grid-cols-[11rem_1fr] sm:p-9 ' + (dragging ? 'border-plum bg-tint' : 'border-[#c3b3ac] bg-paper/60')}>
+          <Sheet className={'max-sm:hidden transition-transform ' + (dragging ? '-translate-y-1' : '-rotate-2')} />
+          <div className="min-w-0">
+            <h2 aria-live="polite" className="text-xl font-semibold wrap-anywhere">{file ? <bdi>{file.name}</bdi> : 'Drop your contract here'}</h2>
+            <p role="status" className="mt-1 text-sm text-soft">{file ? fileSize(file.size) + ' · ' +
+              (progress === null ? 'Selected locally' : progress < 0 ? 'Connecting to the API…' : progress === 100 ? 'Extracting clauses…' : 'Uploading ' + progress + '%')
+              : 'One Word document (.docx)'}</p>
+            {progress !== null ? <>
+              <div role="progressbar" aria-label="Upload" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress < 0 ? undefined : progress} className="my-4 h-1.5 overflow-hidden rounded-xs bg-line">
+                <span className={'block h-full bg-plum transition-[width] ' + (progress < 0 || progress === 100 ? 'motion-safe:animate-pulse' : '')} style={{ width: progress < 0 ? '12%' : Math.max(progress, 12) + '%' }} /></div>
+              <Button variant="outline" onClick={() => reset()}>Cancel</Button>
+            </> : <div className="mt-5 flex flex-wrap gap-2">
+              {file && <Button onClick={() => submit(file)}><Upload />Upload and parse</Button>}
+              <Button variant={file ? 'outline' : 'default'} onClick={() => input.current?.click()}>{file ? 'Change file' : 'Choose file'}</Button>
+              {file && <Button variant="icon" aria-label="Remove file" onClick={() => reset()}><X /></Button>}
+            </div>}
+          </div>
+        </section>
+        <p className="mt-4 flex gap-2 text-sm text-soft"><LockKeyhole size={16} className="mt-0.5 shrink-0" aria-hidden />Uploads are parsed in memory and not saved. Nothing is sent to an AI provider until you start a review.</p>
       </div>
-      <h3 aria-live="polite" className="max-w-full text-lg font-semibold wrap-anywhere">
-        {file ? <bdi>{file.name}</bdi> : 'Drop your contract here'}
-      </h3>
-      <p role="status" className="text-sm text-slate-600">{file ? fileSize(file.size) + ' · ' +
-        (progress === null ? 'Selected locally' : progress < 0 ? 'Connecting to the API…' : progress === 100 ? 'Extracting clauses…' : 'Uploading ' + progress + '%')
-        : 'Select a single Microsoft Word document (.docx)'}</p>
-      {progress !== null ? <>
-        <progress aria-label="Upload" max={100} value={progress < 0 ? undefined : progress} className="accent-blue-700" />
-        <Button onClick={() => reset()}>Cancel</Button>
-      </> :
-      <div className="mt-3 flex flex-wrap justify-center gap-2">
-        {file && <Button onClick={() => submit(file)}><Upload />Upload and parse</Button>}
-        <Button variant={file ? 'ghost' : 'default'} className="h-10 w-auto px-3" onClick={() => input.current?.click()}><FolderOpen />{file ? 'Change file' : 'Choose file'}</Button>
-        {file && <Button variant="ghost" aria-label="Remove file" onClick={() => reset()}><Trash2 /></Button>}
-      </div>}
-    </div>
-    <p className="flex items-center gap-2 border-t border-slate-200 px-5 py-4 text-sm text-slate-600 sm:px-7">
-      <LockKeyhole size={16} className="shrink-0" />Uploads are parsed in memory and not saved. Nothing is sent to an AI provider until you start a review.
-    </p>
-  </section>}
+      <section className="border-line text-sm max-lg:border-t max-lg:pt-8 lg:border-l lg:pl-8"><h2 className="mb-4 text-base font-semibold">What happens next</h2>
+        <ol className="space-y-5">{[['Read the contract', 'Clauses, tracked changes and removed text are laid out for you to check.'],
+          ['Start the AI review', 'Each clause is compared with policy. You choose when, and can cancel.'],
+          ['Decide on each redline', 'Suggestions show their evidence and checks. None is applied or approved for you.']].map(([t, d]) =>
+          <li key={t}><h3 className="font-semibold">{t}</h3><p className="mt-0.5 text-soft">{d}</p></li>)}</ol></section>
+    </div>}
   </>
 }
-

@@ -6,6 +6,10 @@ React → centralized API client → FastAPI → in-memory package checks → py
 
 The browser checks health at startup and on manual retry after failure. The picker retains the selected File until explicit submission succeeds, removal or replacement. XMLHttpRequest reports upload progress separately from parsing. React renders returned strings as plain text. CORS permits GET and POST from configured origins and does not authenticate callers.
 
+### Interface
+
+frontend/src/main.tsx holds one in-memory session (lib/session.ts): the file, its parsed clauses, the report and the selected finding. Workspace.tsx runs the review and lays out ContractDocument.tsx and Findings.tsx. lib/redline.ts finds each quoted passage in the clause text and works out word-level changes for display. It never alters contract text or decides which edits are safe. If a passage cannot be found, the finding still appears under its clause without a highlight. Withheld wording is never shown.
+
 ### Ingestion boundaries
 
 1. app/contracts.py caps the multipart stream at the configured limit plus 64 KiB of envelope space, sets the parser spool threshold to that cap and checks exact file size. A worker thread handles synchronous parsing. The upload is closed on completion.

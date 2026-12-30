@@ -6,7 +6,8 @@
 2. **Policy tools (complete, pending review)** — Versioned playbook, retrieval tool, fact schemas, evidence checks, policy engine with the verification gate, playbook API and read-only Playbook page.
 3. **Agents and orchestration (complete, pending review)** — Groq client, Clause Understanding and Redlining agents, evidence and recommendation checks, review API with streamed progress, basic results in the UI. Verified live.
 4. **Confidence, verification and guardrails (complete, pending review)** — Evidence-based confidence, review dispositions, stronger redline and injection checks, fewer model calls, usage limits and matching results in the UI. Verified live.
-5. **Review UI and release checks** — Full visual redesign. Build the redlining workspace with approve, edit and reject actions. Test the demo locally. Prepare Vercel and Render configuration only when approved.
+5. **Interface and redlining workspace (complete, pending review)** — New visual design, in-place redlines, finding filters, clause navigation, expandable reasoning, and redesigned loading, error and incomplete states.
+6. **Later phases** — Authentication, saved review history, approve and reject decisions, report export and the public landing page.
 
 Later: measure agent accuracy on more contracts, split long clauses, and try one repair for withheld edits.
 

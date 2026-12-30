@@ -58,11 +58,18 @@ export function label(value: string) {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
+/** Policy data names the two sides abstractly. Say which one is the reader's. */
+export const parties = (text: string) => text
+  .replace(/\b([\w ]+?) \(\1\)/gi, '$1')
+  .replace(/\borganization customer\b/gi, 'your organization’s customer')
+  .replace(/\borganization favorable\b/gi, 'favorable to your organization')
+  .replace(/(?<!your )\borganization\b/gi, 'your organization')
+
 export function conditionText(c: Condition): string {
   switch (c.type) {
     case 'numeric': return `${c.operator === 'lte' ? 'At most' : 'At least'} ${c.value} ${c.unit.replaceAll('_', ' ')}`
     case 'boolean': return c.expected ? 'Yes' : 'No'
-    case 'semantic': return c.accepted.map(label).join(' or ')
+    case 'semantic': return label(parties(c.accepted.map(v => v.replaceAll('_', ' ')).join(' or ')))
     case 'mutual_obligation': return 'Both parties'
   }
 }

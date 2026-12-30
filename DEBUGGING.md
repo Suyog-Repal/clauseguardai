@@ -129,3 +129,9 @@ All 244 backend tests, ESLint, strict TypeScript and the production build passed
 The Vercel page called the right Render address, but the replies had no `access-control-allow-origin` header, so the browser blocked them. The API accepted `http://localhost:5173`, which showed it was using its default origins. The API read only `CORS_ORIGINS`, and any other name, such as `ALLOWED_ORIGINS`, was ignored without a warning. A plain URL in `CORS_ORIGINS` also stopped startup, and a trailing slash never matched.
 
 Both names and the common formats now work, invalid origins fail with a clear message, and startup logs the allowed list. The page also gave up on the health check after 5 seconds, which is shorter than a Render cold start. Read requests now retry for up to 100 seconds.
+
+## Phase 5: interface
+
+- Jumping to a finding could scroll the whole app frame and push the header off screen, with no way back. `overflow: hidden` still allows scripted scrolling. The frame now uses `overflow: clip`, and each pane contains its own hidden labels. The browser check now tests for this.
+- Opening a finding from the overview did nothing visible if the Coverage or Activity tab was open. The tab is now part of the session, and opening a finding selects Findings.
+- Browser checks replayed saved live reports, so no Groq calls were made. They covered progress, cancel, quota error, complete, withheld and incomplete results at widths from 320 to 1440 pixels, with an axe WCAG A and AA scan.

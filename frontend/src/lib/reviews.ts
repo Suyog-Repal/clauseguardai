@@ -43,6 +43,7 @@ export interface Finding {
 
 export interface Recommendation {
   finding_id: string
+  clause_id: string
   kind: 'replacement' | 'conditional' | 'clarification'
   original_text: string | null
   proposed_text: string | null
@@ -72,6 +73,7 @@ export interface ReviewReport {
   findings: Finding[]
   recommendations: Recommendation[]
   warnings: Notice[]
+  unanalyzed_clause_ids: string[]
   trace: Array<{
     step: Step
     status: 'completed' | 'partial' | 'failed' | 'skipped'
