@@ -72,6 +72,18 @@ def compare(value: NumberValue, operator: str, limit: float,
     return "fail" if left[0] > right[1] else "imprecise"
 
 
+def periods(text: str) -> list[str]:
+    """List every period the text states, such as "3 months", as reading hints."""
+    found: list[str] = []
+    for match in NUMBER.finditer(text):
+        period = PERIOD.match(text, match.end())
+        words = " ".join(w for w in re.split(r"[\s-]+", (match[2] or "").lower()) if w and w != "and")
+        amount = float(match[1].replace(",", "")) if match[1] else WORDS.get(words)
+        if period and amount is not None:
+            found.append(f"{amount:g} {'business ' if period[1] else ''}{period[2].lower()}s")
+    return list(dict.fromkeys(found))
+
+
 def stated_in(value: NumberValue, quote: str) -> bool:
     """Check that the quote states this amount with a matching unit."""
     if value.unlimited:

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "zycus-standard",
   "name": "Zycus Standard Contract Playbook",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "organization": "Zycus",
   "description": "Standard positions for reviewing counterparty-proposed procurement contracts.",
   "rules": [
@@ -25,7 +25,8 @@
           "label": "Liability cap",
           "operator": "lte",
           "value": 12,
-          "unit": "months_of_fees"
+          "unit": "months_of_fees",
+          "hint": "A cap set by fees over a period is a number: fees paid in the preceding 6 months is number 6, unit months_of_fees. party is the party whose liability is capped."
         }
       ],
       "product_defaults": {
@@ -36,8 +37,8 @@
         "review_checks": [
           {
             "id": "cap-protection",
-            "fact": "liability_cap_protects",
-            "label": "Who the cap protects",
+            "fact": "liability_capped_party",
+            "label": "Party whose liability is capped",
             "clear_values": [
               "organization",
               "each_party"
@@ -45,12 +46,13 @@
             "flag_values": [
               "counterparty"
             ],
-            "message": "The cap protects only the counterparty. The official maximum does not address this."
+            "message": "The cap protects only the counterparty. The official maximum does not address this.",
+            "hint": "Whose own liability is limited. Choose each_party only if both parties' liability is capped."
           },
           {
             "id": "excluded-damages",
-            "fact": "damages_exclusion_protects",
-            "label": "Who damages exclusions protect",
+            "fact": "damages_excused_party",
+            "label": "Party excused from excluded damages",
             "clear_values": [
               "organization",
               "each_party",
@@ -59,8 +61,13 @@
             "flag_values": [
               "counterparty"
             ],
-            "message": "Damages exclusions protect only the counterparty. The official maximum does not address this."
+            "message": "Damages exclusions protect only the counterparty. The official maximum does not address this.",
+            "hint": "Who is not liable for the excluded damages. Choose none if nothing is excluded."
           }
+        ],
+        "cues": [
+          "liability",
+          "liable"
         ]
       }
     },
@@ -79,7 +86,8 @@
         "id": "applies",
         "fact": "permits_termination_for_convenience",
         "label": "Agreement permits termination for convenience",
-        "expected": true
+        "expected": true,
+        "hint": "Termination without cause. Ignore termination for breach."
       },
       "conditions": [
         {
@@ -95,7 +103,7 @@
           "type": "boolean",
           "id": "notice-written",
           "fact": "termination_notice_written",
-          "label": "Notice must be in writing",
+          "label": "Written notice",
           "expected": true
         }
       ],
@@ -104,7 +112,12 @@
         "escalate_violations": false,
         "min_extraction_confidence": 0.8,
         "guidance": "A clear violation can proceed to suggested wording. Escalate when the notice period or form is unclear.",
-        "review_checks": []
+        "review_checks": [],
+        "cues": [
+          "terminate for convenience",
+          "termination for convenience",
+          "terminate without cause"
+        ]
       }
     },
     {
@@ -139,7 +152,8 @@
           "id": "penalty-free",
           "fact": "renewal_cancellable_without_penalty",
           "label": "Cancellable without penalty",
-          "expected": true
+          "expected": true,
+          "hint": "Answer yes only if the wording says so. Silence is a missing gap."
         }
       ],
       "product_defaults": {
@@ -147,7 +161,12 @@
         "escalate_violations": false,
         "min_extraction_confidence": 0.8,
         "guidance": "A clear violation can proceed to suggested wording. Escalate when cancellation penalties are not addressed.",
-        "review_checks": []
+        "review_checks": [],
+        "cues": [
+          "automatically renew",
+          "auto-renew",
+          "renewal"
+        ]
       }
     },
     {
@@ -173,7 +192,8 @@
           ],
           "rejected": [
             "counterparty"
-          ]
+          ],
+          "hint": "organization_customer means the organization's own customer."
         }
       ],
       "product_defaults": {
@@ -194,8 +214,15 @@
               "product_improvement",
               "unrestricted"
             ],
-            "message": "The counterparty may use data beyond delivering the services."
+            "message": "The counterparty may use data beyond delivering the services.",
+            "hint": "Report the broadest use allowed. Report conflicting permissions as separate facts."
           }
+        ],
+        "cues": [
+          "ownership of data",
+          "data ownership",
+          "customer data",
+          "owned by"
         ]
       }
     },
@@ -223,7 +250,11 @@
         "escalate_violations": true,
         "min_extraction_confidence": 0.8,
         "guidance": "Escalate one-sided indemnities. Silence about one party is insufficient evidence and also needs review.",
-        "review_checks": []
+        "review_checks": [],
+        "cues": [
+          "indemnif",
+          "hold harmless"
+        ]
       }
     },
     {
@@ -253,7 +284,12 @@
         "escalate_violations": true,
         "min_extraction_confidence": 0.8,
         "guidance": "The official policy requires escalation of any shorter term.",
-        "review_checks": []
+        "review_checks": [],
+        "cues": [
+          "invoice",
+          "payment term",
+          "net 30"
+        ]
       }
     },
     {
@@ -279,7 +315,8 @@
           ],
           "rejected": [
             "counterparty_home"
-          ]
+          ],
+          "hint": "counterparty_home if tied to where the counterparty is based. A blank, a bracketed placeholder or a place whose link to either party is not shown is unknown."
         }
       ],
       "product_defaults": {
@@ -287,7 +324,12 @@
         "escalate_violations": true,
         "min_extraction_confidence": 0.8,
         "guidance": "Escalate counterparty home jurisdictions and any jurisdiction whose neutrality is not established.",
-        "review_checks": []
+        "review_checks": [],
+        "cues": [
+          "governing law",
+          "governed by",
+          "jurisdiction"
+        ]
       }
     }
   ]

@@ -34,8 +34,7 @@ export function DocumentPicker({ onPreview }: { onPreview: (active: boolean) => 
       const parsed = await parseContract(document, controller.signal, setProgress)
       if (!controller.signal.aborted) {
         setResult(parsed)
-        setFile(null)
-        onPreview(true)
+        onPreview(true) // keep the file: a review sends the original again
       }
     } catch (err) {
       if (!controller.signal.aborted) setError(err instanceof Error ? err.message : 'Upload failed.')
@@ -62,7 +61,7 @@ export function DocumentPicker({ onPreview }: { onPreview: (active: boolean) => 
         e.target.value = ''
       }} />
     {error && <div className="my-3"><ErrorState>{error}</ErrorState></div>}
-    {result ? <Preview result={result} replace={() => input.current?.click()} reset={() => reset()} /> :
+    {result && file ? <Preview key={file.name + file.lastModified + file.size} result={result} file={file} replace={() => input.current?.click()} reset={() => reset()} /> :
     <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
     <div className="flex items-center justify-between gap-3 p-5 sm:px-7">
       <h2 className="font-semibold">Contract document</h2>
@@ -97,7 +96,7 @@ export function DocumentPicker({ onPreview }: { onPreview: (active: boolean) => 
       </div>}
     </div>
     <p className="flex items-center gap-2 border-t border-slate-200 px-5 py-4 text-sm text-slate-600 sm:px-7">
-      <LockKeyhole size={16} className="shrink-0" />Uploads are parsed in memory. Documents are not saved or sent to an AI model.
+      <LockKeyhole size={16} className="shrink-0" />Uploads are parsed in memory and not saved. Nothing is sent to an AI provider until you start a review.
     </p>
   </section>}
   </>

@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -13,6 +14,16 @@ class Settings(BaseSettings):
     max_upload_mb: int = Field(default=10, ge=1, le=50)
     playbook_dir: Path = DEFAULT_DIR
     groq_model: str = "openai/gpt-oss-120b"
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+    groq_reasoning_effort: Literal["low", "medium", "high"] = "low"
+    groq_timeout_seconds: float = Field(default=60, ge=1, le=300)
+    groq_max_retries: int = Field(default=2, ge=0, le=5)
+    groq_max_concurrency: int = Field(default=2, ge=1, le=8)
+    # Groq counts this allowance against tokens per minute, so keep it modest.
+    groq_max_completion_tokens: int = Field(default=3500, ge=500, le=32000)
+    review_timeout_seconds: int = Field(default=300, ge=10, le=1800)
+    review_max_characters: int = Field(default=100_000, ge=1000, le=1_000_000)
+    review_max_active: int = Field(default=2, ge=1, le=20)
 
     @field_validator("groq_api_key", mode="before")
     @classmethod

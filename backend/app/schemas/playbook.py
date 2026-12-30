@@ -18,6 +18,7 @@ class NumericCondition(Strict):
     id: Slug
     fact: Slug
     label: Text
+    hint: str = Field(default="", max_length=500)  # reading guidance, not policy
     operator: Literal["lte", "gte"]
     value: float = Field(ge=0, allow_inf_nan=False)
     unit: Unit
@@ -28,6 +29,7 @@ class BooleanCondition(Strict):
     id: Slug
     fact: Slug
     label: Text
+    hint: str = Field(default="", max_length=500)  # reading guidance, not policy
     expected: bool
 
 
@@ -38,6 +40,7 @@ class SemanticCondition(Strict):
     id: Slug
     fact: Slug
     label: Text
+    hint: str = Field(default="", max_length=500)  # reading guidance, not policy
     accepted: list[Slug] = Field(min_length=1)
     rejected: list[Slug]
 
@@ -75,6 +78,7 @@ class ReviewCheck(Strict):
     id: Slug
     fact: Slug
     label: Text
+    hint: str = Field(default="", max_length=500)  # reading guidance, not policy
     clear_values: list[Slug]
     flag_values: list[Slug]
     message: Text
@@ -88,6 +92,7 @@ class ProductDefaults(Strict):
     min_extraction_confidence: float = Field(ge=0, le=1)
     guidance: Text
     review_checks: list[ReviewCheck] = []
+    cues: list[Text] = []  # phrases that suggest a clause may be relevant
 
 
 class Rule(Strict):

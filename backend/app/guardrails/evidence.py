@@ -14,6 +14,28 @@ def normalize(text: str) -> str:
     return " ".join(text.translate(QUOTES).split())
 
 
+def expand_elision(quote: str, text: str) -> str:
+    """Replace a shortened quote ("A ... B") with the full passage it was taken from.
+
+    Every fragment must appear in order. The omitted words are restored, so a
+    skipped negation or exception becomes visible. Otherwise the quote is unchanged
+    and validation rejects it.
+    """
+    parts = [normalize(p) for p in re.split(r"\s*(?:\.\s?\.\s?\.|\u2026)\s*", quote)]
+    parts = [p for p in parts if p]
+    if len(parts) < 2 or any(len(p) < 8 for p in parts):
+        return quote
+    source = normalize(text)
+    start = end = -1
+    for part in parts:
+        found = source.find(part, max(end, 0))
+        if found < 0:
+            return quote
+        start = found if start < 0 else start
+        end = found + len(part)
+    return source[start:end]
+
+
 class EvidenceChecker:
     def __init__(self, contract: ParseResult):
         self.clauses = {c.id: c for c in contract.clauses}

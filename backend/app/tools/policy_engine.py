@@ -19,6 +19,7 @@ from app.schemas.playbook import (
     BooleanCondition, Condition, MutualObligationCondition, NumericCondition, Playbook, ReviewCheck,
     Rule, SemanticCondition,
 )
+from app.schemas.playbook import RetrievalResult
 from app.tools.playbook import retrieve_rules
 from app.tools.quantities import compare
 
@@ -307,13 +308,15 @@ def not_evaluated(rule: Rule, clause_id: str | None, code: ReasonCode, message: 
         escalation_reasons=reasons)
 
 
-def evaluate_contract(contract: ParseResult, facts: ContractFacts, playbook: Playbook) -> PolicyReport:
+def evaluate_contract(contract: ParseResult, facts: ContractFacts, playbook: Playbook,
+                      retrieved: dict[str, RetrievalResult] | None = None) -> PolicyReport:
     """Evaluate every applicable rule for every clause and report all gaps in coverage."""
     checker = EvidenceChecker(contract)
     results: list[PolicyResult] = []
     unmatched: list[str] = []
     for entry in facts.clauses:
-        found = retrieve_rules(playbook, categories=entry.categories)
+        found = (retrieved or {}).get(entry.clause_id) \
+            or retrieve_rules(playbook, categories=entry.categories)
         unmatched += found.unmatched_categories
         results += [evaluate_rule(rule, entry, contract, checker) for rule in found.rules]
     covered = {r.rule_id for r in results if r.clause_id in checker.clauses}

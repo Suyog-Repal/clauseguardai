@@ -27,9 +27,9 @@ Settings load from the backend working directory and process environment. Reques
 
 ## Playbook and policy evaluation
 
-tools/playbook.py loads versioned JSON playbooks and retrieves rules by exact ID or category. Unmatched lookups are returned explicitly. schemas/facts.py defines what the Clause Understanding step must supply: facts with typed values and units, party obligations, gaps, confidence and quoted evidence. tools/policy_engine.py turns those facts into results. It never calls a model.
+tools/playbook.py loads versioned JSON playbooks and retrieves rules by exact ID or category. Unmatched lookups are returned explicitly. schemas/facts.py defines the claims the Clause Understanding Agent supplies: facts with typed values and units, party obligations, gaps, confidence and quoted evidence. tools/policy_engine.py turns those facts into results. It never calls a model.
 
-`evaluate_contract(contract, facts, playbook)` is the entry point for Phase 3. Facts are claims, so guardrails/evidence.py checks each one first. Quotes must match the parsed clause, source references must belong to it, and a numeric quote must state the same amount and unit. A claim that fails cannot produce COMPLIANT or VIOLATION.
+`evaluate_contract(contract, facts, playbook)` is the entry point. Facts are claims, so guardrails/evidence.py checks each one first. Quotes must match the parsed clause, source references must belong to it, and a numeric quote must state the same amount and unit. A claim that fails cannot produce COMPLIANT or VIOLATION.
 
 | Status | Meaning |
 | --- | --- |
@@ -47,22 +47,37 @@ Status, `severity`, `extraction_confidence`, `evidence_status` and human review 
 - PB-005 is a violation only when one party's obligation is stated and the other's is expressly denied. Silence needs review.
 - Clear PB-002 and PB-003 violations are not escalated by default, so they can proceed to suggested wording. This is a product setting.
 
-Quotes prove that wording exists, not that it was classified correctly. Semantic accuracy depends on the Phase 3 agent and its confidence. Conditions split across clauses are assessed per clause and usually need review.
+Quotes prove that wording exists, not that it was classified correctly. Semantic accuracy depends on the agent, whose confidence scores are self-reported and usually near 1. Conditions split across clauses are assessed per clause and usually need review.
 
-## Review workflow (steps 1, 3 and 4 implemented)
+## Review workflow
 
-A Python service will call explicit typed steps in order. Pydantic models in app/schemas will validate each boundary. Each step should be testable with fixtures and injected model responses.
+services/review.py runs explicit steps in order. Each is recorded in the trace as it ran, with timings, counts and model calls, but no contract wording.
 
-| Step | Owner | Input and output |
+| Step | Owner | What happens |
 | --- | --- | --- |
-| 1. Ingest | services | Validate DOCX package and size limits before python-docx extraction. Assign source IDs and retain original text and locations. |
-| 2. Understand | agents | Send delimited clause data to Groq and parse category, terms and ambiguities. |
-| 3. Retrieve | tools | Map category to versioned playbook rules with IDs. Return an explicit missing-rule result. |
-| 4. Evaluate | tools | Compare normalized facts against rule thresholds. Return a status with reasons. |
-| 5. Redline | agents | Use source text, policy and evaluation to propose specific replacement wording and rationale for deviations. |
-| 6. Validate | guardrails | Check source quotations, rule references, replacement completeness and consistency with deterministic constraints. |
-| 7. Escalate | guardrails | Require human review for missing evidence, unclear terms, conflicting rules, invalid outputs or low confidence. Suppress unverified replacements. |
-| 8. Report | services | Assemble findings, source links, suggested edits, escalation reasons and a per-step trace. |
+| parse | services | Parse the original DOCX again. |
+| understand | agents/understanding.py | Read clauses in batches and return typed claims with quotations. |
+| retrieve | tools | Match categories to playbook rules. |
+| validate_evidence | guardrails | Check every quotation, source and stated amount. |
+| evaluate | tools | Decide policy status. No model is involved. |
+| redline | agents/redlining.py | Draft edits for violations, uncertain findings and flagged review points. |
+| validate_recommendations | guardrails, understanding agent, policy engine | Check each edit, then read the redrafted clause afresh and evaluate it again. |
+| human_review | guardrails | Apply escalation, injection and coverage checks. |
+| assemble | services | Build the report. |
+
+**Understanding agent.** It sees the attributes to look for, not the policy limits or preferred answers. Requests include the opening text, parent sections and clauses referred to by number. Each value type has its own shape, so strict output cannot omit a value. Periods found by deterministic code are supplied as hints. Clauses that are missing or have malformed claims are read once more. A shortened quote is expanded to the full original passage only if all its fragments appear in order.
+
+**Redlining agent.** An edit names an exact passage and its replacement, so the rest of the clause is untouched by construction. An edit is withheld if the passage is not found exactly once, overlaps another edit, changes nothing, uses a number found in neither clause nor policy, or still fails the policy. Placeholders, unfamiliar names and remaining review points leave it unverified. The engine's status decides whether an edit is a replacement or conditional.
+
+**Escalation and approval.** `escalation_required` follows the finding. `approval_status` is always pending, including for clear violations that are not escalated.
+
+**Untrusted content.** Contract text is sent as JSON data, separate from instructions. Agents have no tools. Text that resembles instructions escalates every finding in the document. Clauses that mention a policy topic but were not classified under it are listed as warnings.
+
+**Provider limits.** agents/groq.py uses strict JSON schemas where supported and validates everything with Pydantic. Retries, waits and concurrency are bounded, and one deadline covers the review. The client watches the token window and pauses before a request that would be refused. Provider error text is never passed on, because it can quote the input.
+
+**Failure.** Unread clauses, missing drafts and unchecked edits make the report incomplete. Coverage says "no clause found" only if every clause was read, and "unknown" otherwise. If nothing could be read, the review returns an error.
+
+**Transport.** The review streams progress and heartbeats over one request, so no job store is needed. Disconnecting cancels outstanding model calls. A lost connection means starting again.
 
 Treat contract text and model outputs as untrusted data. Document instructions must never control tool calls or override policy. Restrict tools to service-selected operations and keep secrets out of prompts. A failed step must remain visible as incomplete coverage. Keep sensitive evidence inside the review response and exclude it from operational logs and trace metadata.
 

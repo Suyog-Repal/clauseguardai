@@ -69,3 +69,31 @@ The supplied notes call 12 months a minimum in one place, while the playbook say
 ### Verification
 
 All 147 backend tests, ESLint, strict TypeScript and the production build passed. Live API calls returned the playbook list and the 404 response. Headless Edge covered playbook search, filters, details, loading, error with retry and empty states, plus the Phase 1.1 upload flow. No horizontal overflow at 1280 and 375 pixels. The engine was also run on the supplied sample contract with hand-written facts. That checks the rules, not AI extraction. Evaluating 3,000 synthetic clauses took under four seconds.
+
+## Phase 3
+
+These problems appeared in live Groq runs. The mocked tests had not shown them.
+
+### The agent did not treat "fees paid in the three (3) months" as a number
+
+The first live review returned NEEDS_REVIEW for a plainly stated three-month cap. The model noted that the cap was "not a numeric amount". Clearer unit definitions helped, but repeated runs still varied, and a browser run failed again after an earlier success. The output shape was the cause: one fact type with nullable fields let the model omit the value. Facts now have separate number, yes/no and choice shapes without nullable values, and the server supplies the periods it finds as hints. The last three reading runs were all correct without a second read. Malformed claims are also reread once.
+
+### A question the model read backwards
+
+`liability_cap_protects` was answered with the customer, although the cap limits the vendor's liability. That answer would have cleared a review point. The attribute is now `liability_capped_party`, with a definition. The damages attribute was renamed the same way.
+
+### Shortened quotations were rejected
+
+The model sometimes quoted "A ... B". Validation rejected these, which lost correct findings. Such quotes are now expanded to the full passage from the contract if every fragment appears in order. The omitted words become visible, so a hidden "not" still counts.
+
+### Redlines passed while leaving a conflict or a placeholder
+
+A data-ownership edit gave ownership to the customer but left "Vendor may use such data to improve its products" in place. A jurisdiction edit containing "[neutral jurisdiction to be agreed]" also passed. Both met the narrow policy condition. Remaining review points and placeholders now leave an edit unverified.
+
+### Token limits shaped the design
+
+The account allows 8,000 tokens per minute, and requests reserve their output allowance. Parallel calls caused a 429. The client now reads the rate-limit headers and waits before a request that would be refused.
+
+### Verification
+
+All 198 backend tests, ESLint, strict TypeScript and the production build passed. Live checks used openai/gpt-oss-120b with strict output: full reviews of the contract-only sample, a second contract with different wording, and one with a tracked 30-to-60-day change, a negated cap and embedded instructions. A local stand-in for the provider confirmed that disconnecting cancels the call. Headless Edge covered a live review, a simulated rate-limit error and retry, cancellation, and the earlier upload checks at 1280 and 375 pixels.

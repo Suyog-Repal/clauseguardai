@@ -8,6 +8,7 @@ __pycache__/
 !.env.example
 *.log
 *.docx
+!backend/tests/fixtures/*.docx
 .DS_Store
 .vercel/
 

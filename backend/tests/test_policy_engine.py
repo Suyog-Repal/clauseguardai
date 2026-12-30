@@ -79,7 +79,7 @@ def test_unwritten_or_unstated_form_is_not_compliant() -> None:
     assert run(text, "termination", [notice, fact("termination_notice_written", False, text)]).status == "VIOLATION"
 
 
-CLEAR = [("liability_cap_protects", "each_party"), ("damages_exclusion_protects", "none")]
+CLEAR = [("liability_capped_party", "each_party"), ("damages_excused_party", "none")]
 
 
 @pytest.mark.parametrize("amount,status", [(3, "COMPLIANT"), (12, "COMPLIANT"), (13, "VIOLATION")])
@@ -95,7 +95,7 @@ def test_liability_is_a_maximum(amount: int, status: str) -> None:
 def test_short_one_sided_cap_is_compliant_but_reviewed() -> None:
     text = "1. Supplier's liability is limited to fees paid in the prior 3 months. Supplier has no liability for lost profit."
     facts = [fact("liability_cap", number(3, "months_of_fees"), text, party="counterparty"),
-             fact("liability_cap_protects", "counterparty", text)]
+             fact("liability_capped_party", "counterparty", text)]
     result = run(text, "liability", facts)
     assert (result.status, result.severity, result.requires_human_review) == ("COMPLIANT", None, True)
     checks = [x for x in result.escalation_reasons if x.code == "review_check"]

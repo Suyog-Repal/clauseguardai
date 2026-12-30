@@ -1,17 +1,19 @@
 import { useState } from 'react'
-import { AlertTriangle, CheckCircle2, FileText, RefreshCw, RotateCcw, LockKeyhole } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, FileText, RefreshCw, RotateCcw } from 'lucide-react'
 import type { ParsedContract } from '../lib/api'
 import { fileSize } from '../lib/files'
 import { Button } from './ui/button'
+import { Review } from './Review'
 import { RevisionList } from './Revisions'
 
 interface Props {
   result: ParsedContract
+  file: File
   replace: () => void
   reset: () => void
 }
 
-export function Preview({ result, replace, reset }: Props) {
+export function Preview({ result, file, replace, reset }: Props) {
   const { metadata, clauses, warnings, removed } = result
   const flagged = clauses.filter(c => c.requires_human_review).length
   const [selected, setSelected] = useState(clauses[0]?.id)
@@ -99,10 +101,10 @@ export function Preview({ result, replace, reset }: Props) {
         </div>
       </div>
     </div>
-    <div className="flex flex-wrap items-center justify-end gap-3 text-sm text-slate-600">
-      AI review is not available yet.
-      <Button disabled><LockKeyhole />Start AI review</Button>
-    </div>
+    <Review file={file} show={id => {
+      select(id)
+      document.getElementById('text-' + id)?.scrollIntoView({ block: 'center' })
+    }} />
   </section>
 }
 

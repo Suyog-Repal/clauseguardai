@@ -22,7 +22,7 @@ ReasonCode = Literal[
     "missing_fact", "ambiguous_fact", "conflicting_facts", "unit_mismatch",
     "unresolved_value", "imprecise_value",
     # evidence and coverage
-    "invalid_evidence", "context_mismatch", "unknown_clause", "no_clause_mapped",
+    "invalid_evidence", "context_mismatch", "unknown_clause", "instruction_like_text", "no_clause_mapped",
     # document revisions, from guardrails/verification.py
     "tracked_changes", "revised_context", "removed_text",
 ]

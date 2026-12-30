@@ -2,6 +2,7 @@ import json
 import logging
 from typing import Literal
 
+import httpx
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -14,7 +15,9 @@ from starlette.exceptions import HTTPException
 from app.config import Settings
 from app.contracts import multipart_schema, parse_upload
 from app.playbooks_api import PlaybookNotFound, playbook_router
+from app.review_api import review_router
 from app.schemas.contract import ParseError, ParseResult
+from app.schemas.review import ReviewError
 from app.tools.playbook import PlaybookStore
 
 logger = logging.getLogger("clauseguard")
@@ -31,9 +34,15 @@ def error(status: int, code: str, headers: dict[str, str] | None = None) -> JSON
     return JSONResponse({"error": {"code": code}}, status_code=status, headers=headers)
 
 
-def create_app(settings: Settings) -> FastAPI:
+def create_app(settings: Settings, transport: httpx.AsyncBaseTransport | None = None) -> FastAPI:
     api = FastAPI(title="ClauseGuard AI")
-    api.include_router(playbook_router(PlaybookStore.load(settings.playbook_dir)))
+    store = PlaybookStore.load(settings.playbook_dir)
+    api.include_router(playbook_router(store))
+    api.include_router(review_router(settings, store, transport))
+
+    @api.exception_handler(ReviewError)
+    async def review_error(_: Request, exc: ReviewError) -> JSONResponse:
+        return error(exc.status, exc.code, {"Cache-Control": "no-store"})
 
     @api.exception_handler(PlaybookNotFound)
     async def missing_playbook(_: Request, exc: PlaybookNotFound) -> JSONResponse:

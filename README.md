@@ -4,6 +4,33 @@ Zycus Product Intern, AI PM Track B — Contract Redlining.
 
 The goal is to compare vendor terms with a company playbook, propose precise replacements and route uncertain findings to a human reviewer.
 
+## AI contract review
+
+After parsing a contract, **Start AI review** sends its text to Groq and returns policy findings, proposed wording and an execution trace. The page says so before anything is sent. The file name is not sent. ClauseGuard stores neither the contract nor the results.
+
+Two agents do the language work. The Clause Understanding Agent reports facts with quotations. The Review and Redlining Agent drafts edits. Compliance is decided by the deterministic policy engine in between. Every proposed edit awaits human approval. Escalation is separate and is only set when policy, risk or uncertainty calls for it.
+
+### Setup and live check
+
+Set `GROQ_API_KEY` in backend/.env. Then, from backend:
+
+```powershell
+.\.venv\Scripts\python.exe -m app.check_groq tests/fixtures/vendor-services-agreement.docx
+```
+
+This makes real, billable calls. It checks the model, runs both agents and prints statuses, timings and token counts, without contract text or the key. The fixture is a contract-only copy of the supplied sample.
+
+A short contract uses about four requests and 15,000 tokens. On an 8,000 tokens-per-minute limit that takes one to two minutes, mostly waiting. Limits are adjustable: see backend/.env.example and app/config.py.
+
+### Review API
+
+`POST /api/v1/contracts/review` takes multipart fields `file` and `playbook_id`. The server parses the original DOCX again.
+
+- By default it returns one JSON report.
+- With `Accept: application/x-ndjson` it streams `progress` and `heartbeat` events, then one `report` or `error`. Closing the connection cancels the review.
+
+`status` is `incomplete` when any clause, recommendation or check could not be processed. If no clause can be read, the request fails with an error code such as `ai_not_configured`, `rate_limited` or `provider_unavailable`. There is no mock fallback.
+
 ## Playbook and policy engine
 
 The Playbook page shows the organization's policies from the API, with search, category filters and rule details. It is read-only.
@@ -13,11 +40,11 @@ The Playbook page shows the organization's policies from the API, with search, c
 
 Playbooks are JSON files in backend/app/playbooks. Set `PLAYBOOK_DIR` to use another folder. Files are validated at startup, and an invalid playbook stops the API. Within each rule, `official` holds the organization's policy and `product_defaults` holds ClauseGuard's own severity, escalation and review settings. When changing a threshold, update its official description and the playbook version too.
 
-The policy engine is internal and has no endpoint. It needs structured facts that the AI step will supply in Phase 3, so uploading a contract does not evaluate it yet.
+The policy engine has no endpoint of its own. It runs as part of a contract review.
 
 ## Phase 1
 
-Choose or drop one DOCX in New Review. Selection stays local until you click **Upload and parse**. The preview shows the document name, size, clause count, warnings, outline and source references. Select any clause to highlight it. Replace document opens the file picker. Start over clears the current preview. Overview remains empty. No Groq key is needed.
+Choose or drop one DOCX in New Review. Selection stays local until you click **Upload and parse**. The preview shows the document name, size, clause count, warnings, outline and source references. Select any clause to highlight it. Replace document opens the file picker. Start over clears the current preview. Overview remains empty. Parsing needs no Groq key.
 
 ### Tracked changes
 
@@ -65,7 +92,7 @@ npm.cmd run build
 npm.cmd run dev
 ```
 
-Open http://localhost:5173 and look for “API connected”. The build runs strict type checking first. Run `npm.cmd run typecheck` separately for quicker checks. VITE_API_BASE_URL is the public API origin without /api/v1. Restart Vite after environment changes. Keep GROQ_API_KEY and GROQ_MODEL exclusively in backend/.env. GROQ_MODEL defaults to `openai/gpt-oss-120b`. A blank GROQ_API_KEY is treated as missing. Groq is not called yet.
+Open http://localhost:5173 and look for “API connected”. The build runs strict type checking first. Run `npm.cmd run typecheck` separately for quicker checks. VITE_API_BASE_URL is the public API origin without /api/v1. Restart Vite after environment changes. Keep GROQ_API_KEY and GROQ_MODEL exclusively in backend/.env. GROQ_MODEL defaults to `openai/gpt-oss-120b`. A blank GROQ_API_KEY is treated as missing. Groq is called only when a review starts.
 
 ## Structure
 

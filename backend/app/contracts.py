@@ -16,7 +16,9 @@ multipart_schema = {"requestBody": {"required": True, "content": {
 }}}
 
 
-async def parse_upload(request: Request, limit: int) -> ParseResult:
+async def read_upload(request: Request, limit: int,
+                      fields: int = 0) -> tuple[bytes, str, dict[str, str]]:
+    """Read one bounded DOCX and up to `fields` short text values into memory."""
     if request.headers.get("content-type", "").split(";")[0].lower() != "multipart/form-data":
         raise ParseError("multipart_required", 415)
     budget = limit + 65536  # allow a bounded multipart envelope
@@ -29,7 +31,8 @@ async def parse_upload(request: Request, limit: int) -> ParseResult:
                 raise ParseError("file_too_large", 413)
             yield chunk
 
-    parser = MultiPartParser(request.headers, bounded(), max_files=1, max_fields=0)
+    parser = MultiPartParser(request.headers, bounded(), max_files=1, max_fields=fields,
+                             max_part_size=1024)
     parser.spool_max_size = budget
     try:
         form = await parser.parse()
@@ -49,7 +52,12 @@ async def parse_upload(request: Request, limit: int) -> ParseResult:
             raise ParseError("empty_document")
         if upload.size > limit:
             raise ParseError("file_too_large", 413)
-        return await run_in_threadpool(extract, await upload.read(), name)
+        values = {k: v for k, v in form.multi_items() if isinstance(v, str)}
+        return await upload.read(), name, values
     finally:
         await form.close()
 
+
+async def parse_upload(request: Request, limit: int) -> ParseResult:
+    data, name, _ = await read_upload(request, limit)
+    return await run_in_threadpool(extract, data, name)
