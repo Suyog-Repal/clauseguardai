@@ -68,7 +68,7 @@ function RuleRow({ rule }: { rule: Rule }) {
           <ul className="mt-1.5 list-disc space-y-1 pl-5 text-slate-600">
             <li>{rule.official.escalation_required || defaults.escalate_violations
               ? 'Violations go to human review.' : 'Clear violations are not escalated automatically.'}</li>
-            <li>Extraction confidence below {Math.round(defaults.min_extraction_confidence * 100)}% goes to human review.</li>
+            <li>Low-confidence results go to human review. Confidence comes from evidence checks, not the AI’s own score.</li>
             {defaults.review_checks.map(c => <li key={c.id}>Also checked: {c.label.charAt(0).toLowerCase() + c.label.slice(1)}.</li>)}
           </ul>
         </Detail>

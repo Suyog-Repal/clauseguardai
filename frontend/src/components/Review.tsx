@@ -13,10 +13,16 @@ const statuses: Record<Status, { label: string; style: string; icon: typeof Circ
   NOT_EVALUATED: { label: 'Not evaluated', style: 'bg-slate-200 text-slate-800', icon: CircleMinus },
 }
 const kinds = { replacement: 'Proposed replacement', conditional: 'Conditional wording', clarification: 'Clarification needed' }
-const validation = {
-  passed: 'Automated checks passed',
-  unverified: 'Not fully verified',
-  failed: 'Wording withheld: checks failed',
+const dispositions = {
+  verified_suggestion: { label: 'Verified suggestion', style: 'bg-emerald-100 text-emerald-900' },
+  review_required: { label: 'Needs further review', style: 'bg-amber-100 text-amber-900' },
+  withheld: { label: 'Wording withheld', style: 'bg-red-100 text-red-800' },
+  clarification: { label: 'Question for a reviewer', style: 'bg-slate-200 text-slate-800' },
+}
+const confidences = {
+  high: { label: 'High confidence', style: 'bg-emerald-100 text-emerald-900' },
+  medium: { label: 'Medium confidence', style: 'bg-amber-100 text-amber-900' },
+  low: { label: 'Low confidence', style: 'bg-red-100 text-red-800' },
 }
 
 function Badge({ className, children }: { className: string; children: ReactNode }) {
@@ -34,13 +40,16 @@ function Items({ title, items }: { title: string; items: string[] }) {
 }
 
 function Draft({ item }: { item: Recommendation }) {
-  const open = item.checks.filter(c => c.outcome !== 'passed').map(c => c.message)
+  const { label, style } = dispositions[item.disposition]
+  const open = item.checks.filter(c => c.outcome !== 'passed' && c.message !== item.withheld_reason).map(c => c.message)
   return <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3 sm:p-4">
     <div className="flex flex-wrap items-center gap-2">
       <h4 className="font-semibold">{kinds[item.kind]}</h4>
-      {item.kind !== 'clarification' && <Badge className={item.validation === 'passed' ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-900'}>{validation[item.validation]}</Badge>}
-      <Badge className="bg-blue-100 text-blue-900">Awaiting human approval</Badge>
+      <Badge className={style}>{label}</Badge>
+      {item.proposed_text && <Badge className="bg-blue-100 text-blue-900">Awaiting human approval</Badge>}
     </div>
+    {item.disposition === 'verified_suggestion' && <p className="text-slate-600">This wording passed every automated check. It is a suggestion, not legal approval.</p>}
+    {item.withheld_reason && <p><span className="font-medium">Why it was withheld: </span>{item.withheld_reason}</p>}
     <p>{item.explanation}</p>
     {item.original_text && <div><h5 className="text-xs font-semibold text-slate-600">Original wording</h5>
       <p className="whitespace-pre-wrap wrap-anywhere text-red-900">{item.original_text}</p></div>}
@@ -54,12 +63,15 @@ function Draft({ item }: { item: Recommendation }) {
 }
 
 function FindingRow({ finding: f, draft, show }: { finding: Finding; draft?: Recommendation; show: (id: string) => void }) {
+  const confidence = confidences[f.confidence.level]
+  const escalations = f.escalation_reasons.map(r => r.message)
   return <li className="space-y-3 border-t border-slate-200 p-4 text-sm first:border-t-0 sm:px-5">
     <div className="flex flex-wrap items-center gap-2">
       <span className="text-xs font-medium text-slate-600">{f.rule_id}</span>
       <h3 className="mr-auto font-semibold">{f.title}</h3>
       <StatusBadge status={f.status} />
       {f.severity && <Badge className="bg-slate-100 capitalize text-slate-700">{f.severity} severity</Badge>}
+      <Badge className={confidence.style}>{confidence.label}</Badge>
       {f.requires_human_review && <Badge className="bg-amber-100 text-amber-900"><AlertTriangle size={12} />Escalated</Badge>}
     </div>
     <p>{f.explanation}</p>
@@ -72,11 +84,12 @@ function FindingRow({ finding: f, draft, show }: { finding: Finding; draft?: Rec
       <p className="mt-1 text-xs">
         <button onClick={() => show(f.clause_id!)} className="font-medium text-blue-800 underline">Show clause</button>
         {' · '}Evidence {f.evidence_status === 'none' ? 'not found' : f.evidence_status}
-        {f.extraction_confidence !== null && ` · AI confidence ${Math.round(f.extraction_confidence * 100)}%`}
         {f.text_status === 'proposed_final' && ' · Based on unaccepted tracked changes'}
       </p>
     </div>}
-    <Items title="Why a person must review this" items={f.escalation_reasons.map(r => r.message)} />
+    <Items title="Why a person must review this" items={escalations} />
+    <Items title="Confidence" items={f.confidence.reasons
+      .filter(r => r.effect !== 'supports' || f.confidence.level === 'high').map(r => r.message).filter(m => !escalations.includes(m))} />
     {draft && <Draft item={draft} />}
   </li>
 }
@@ -88,9 +101,10 @@ function Report({ report, show }: { report: ReviewReport; show: (id: string) => 
   return <div className="space-y-4">
     {report.status === 'incomplete' && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-900">
       <h3 className="font-semibold">This review is incomplete</h3>
-      <p>Do not treat missing results as compliance.</p>
+      <p>{report.conclusion}</p>
       <ul className="mt-1 list-disc pl-5">{report.incomplete_reasons.map((r, i) => <li key={i}>{r.message}</li>)}</ul>
     </div>}
+    {report.status === 'complete' && <p className="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm">{report.conclusion}</p>}
     {warnings.length > 0 && <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
       <h3 className="font-semibold">Check these clauses</h3>
       <ul className="mt-1 list-disc pl-5">{warnings.map((w, i) => <li key={i}>{w.message} {w.clause_id &&

@@ -5,8 +5,10 @@
    - **1.1 Reliability (complete, pending review)** — Proposed-final text for tracked changes with mandatory review, safer clause boundaries, parent links, current Groq model and blank-key handling.
 2. **Policy tools (complete, pending review)** — Versioned playbook, retrieval tool, fact schemas, evidence checks, policy engine with the verification gate, playbook API and read-only Playbook page.
 3. **Agents and orchestration (complete, pending review)** — Groq client, Clause Understanding and Redlining agents, evidence and recommendation checks, review API with streamed progress, basic results in the UI. Verified live.
-4. **Evaluation** — Measure agent accuracy on more contracts and tune prompts. Consider splitting long clauses and one repair attempt for withheld edits.
-5. **Review UI and release checks** — Build the redlining workspace with approve, edit and reject actions. Test the demo locally. Prepare Vercel and Render configuration only when approved.
+4. **Confidence, verification and guardrails (complete, pending review)** — Evidence-based confidence, review dispositions, stronger redline and injection checks, fewer model calls, usage limits and matching results in the UI. Verified live.
+5. **Review UI and release checks** — Full visual redesign. Build the redlining workspace with approve, edit and reject actions. Test the demo locally. Prepare Vercel and Render configuration only when approved.
+
+Later: measure agent accuracy on more contracts, split long clauses, and try one repair for withheld edits.
 
 Keep the first usable path small. Defer persistence, authentication and vector search. Deployment and publication require separate approval.
 

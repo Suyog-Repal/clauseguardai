@@ -24,6 +24,13 @@ class Settings(BaseSettings):
     review_timeout_seconds: int = Field(default=300, ge=10, le=1800)
     review_max_characters: int = Field(default=100_000, ge=1000, le=1_000_000)
     review_max_active: int = Field(default=2, ge=1, le=20)
+    # Public deployment limits, kept in memory per process. 0 turns a limit off.
+    review_limit_per_client: int = Field(default=5, ge=0)
+    review_limit_window_seconds: int = Field(default=3600, ge=1, le=86400)
+    review_limit_per_day: int = Field(default=20, ge=0)  # all callers together
+    parse_limit_per_minute: int = Field(default=30, ge=0)
+    # Number of reverse proxies in front of the API that append X-Forwarded-For.
+    trusted_proxy_hops: int = Field(default=0, ge=0, le=5)
 
     @field_validator("groq_api_key", mode="before")
     @classmethod

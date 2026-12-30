@@ -1,5 +1,8 @@
 """POST /contracts/review as one JSON report or a stream of progress events."""
 import asyncio
+import json
+import math
+import time
 from collections.abc import AsyncIterator
 
 import httpx
@@ -10,6 +13,7 @@ from starlette.responses import Response, StreamingResponse
 from app.agents.groq import GroqClient
 from app.config import Settings
 from app.contracts import multipart_schema, read_upload
+from app.guardrails.rate_limit import SlidingWindow, client_key
 from app.playbooks_api import PlaybookNotFound
 from app.schemas.contract import ParseError
 from app.schemas.playbook import Playbook
@@ -34,17 +38,35 @@ def review_router(settings: Settings, store: PlaybookStore,
                   transport: httpx.AsyncBaseTransport | None = None) -> APIRouter:
     router = APIRouter()
     active = 0
+    quota_until = 0.0  # the provider said its quota is used up until then
+    per_client = SlidingWindow(settings.review_limit_per_client,
+                               settings.review_limit_window_seconds, "review_limit_reached")
+    per_day = SlidingWindow(settings.review_limit_per_day, 86400, "daily_limit_reached")
+
+    def admit(client: str) -> None:
+        """Refuse before any model call. Only admitted reviews use up an allowance."""
+        if active >= settings.review_max_active:
+            raise ReviewError("review_busy", 503, 30)
+        if (wait := quota_until - time.monotonic()) > 0:
+            raise ReviewError("quota_exhausted", 503, math.ceil(wait))
+        per_client.check(client)
+        per_day.take("all")
+        per_client.add(client)
 
     async def run(data: bytes, name: str, playbook: Playbook,
                   queue: asyncio.Queue[ReviewProgress] | None = None) -> ReviewReport:
-        nonlocal active
+        nonlocal active, quota_until
         if active >= settings.review_max_active:
-            raise ReviewError("review_busy", 503)
+            raise ReviewError("review_busy", 503, 30)
         active += 1
         try:
             async with GroqClient(settings, transport) as client:
-                return await review_contract(data, name, playbook, settings, client,
-                                             queue.put_nowait if queue else lambda event: None)
+                try:
+                    return await review_contract(data, name, playbook, settings, client,
+                                                 queue.put_nowait if queue else lambda event: None)
+                finally:
+                    if client.retry_after is not None:
+                        quota_until = time.monotonic() + client.retry_after
         finally:
             active -= 1
 
@@ -66,7 +88,8 @@ def review_router(settings: Settings, store: PlaybookStore,
             try:
                 yield ReportEvent(report=task.result()).model_dump_json() + "\n"
             except (ReviewError, ParseError) as exc:
-                yield f'{{"type":"error","code":"{exc.code}"}}\n'
+                yield json.dumps({"type": "error", "code": exc.code,
+                                  "retry_after": getattr(exc, "retry_after", None)}) + "\n"
             except Exception:  # never expose or log details: they may quote the contract
                 yield '{"type":"error","code":"internal_error"}\n'
         finally:
@@ -83,6 +106,7 @@ def review_router(settings: Settings, store: PlaybookStore,
             raise PlaybookNotFound
         if settings.groq_api_key is None:
             raise ReviewError("ai_not_configured", 503)
+        admit(client_key(request, settings.trusted_proxy_hops))
         headers = {"Cache-Control": "no-store", "X-Accel-Buffering": "no"}
         if STREAM in request.headers.get("accept", ""):
             return StreamingResponse(events(data, name, playbook), media_type=STREAM, headers=headers)

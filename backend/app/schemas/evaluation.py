@@ -22,7 +22,10 @@ ReasonCode = Literal[
     "missing_fact", "ambiguous_fact", "conflicting_facts", "unit_mismatch",
     "unresolved_value", "imprecise_value",
     # evidence and coverage
-    "invalid_evidence", "context_mismatch", "unknown_clause", "instruction_like_text", "no_clause_mapped",
+    "invalid_evidence", "party_attribution", "context_mismatch", "unknown_clause", "instruction_like_text", "no_clause_mapped",
+    # weighed by guardrails/confidence.py
+    "conflicting_clauses", "unstated_exception", "possible_missed_clause", "incomplete_review",
+    "insufficient_confidence",
     # document revisions, from guardrails/verification.py
     "tracked_changes", "revised_context", "removed_text",
 ]
@@ -57,7 +60,7 @@ class PolicyResult(BaseModel):
     conditions: list[ConditionResult] = []
     evidence: list[Evidence] = []
     evidence_status: Literal["validated", "partial", "invalid", "none"]
-    extraction_confidence: float | None
+    extraction_confidence: float | None  # self-reported by the model; can only lower trust
     severity: Severity | None  # impact if the issue is real; None when none was found
     verification: Literal["verified", "human_review"]
     escalation_reasons: list[EscalationReason] = []

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "id": "zycus-standard",
   "name": "Zycus Standard Contract Playbook",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "organization": "Zycus",
   "description": "Standard positions for reviewing counterparty-proposed procurement contracts.",
   "rules": [
@@ -47,7 +47,8 @@
               "counterparty"
             ],
             "message": "The cap protects only the counterparty. The official maximum does not address this.",
-            "hint": "Whose own liability is limited. Choose each_party only if both parties' liability is capped."
+            "hint": "Whose own liability is limited. Choose each_party only if both parties' liability is capped.",
+            "party_role": "liable"
           },
           {
             "id": "excluded-damages",
@@ -62,7 +63,8 @@
               "counterparty"
             ],
             "message": "Damages exclusions protect only the counterparty. The official maximum does not address this.",
-            "hint": "Who is not liable for the excluded damages. Choose none if nothing is excluded."
+            "hint": "Who is not liable for the excluded damages. Choose none if nothing is excluded.",
+            "party_role": "liable"
           }
         ],
         "cues": [
@@ -87,7 +89,17 @@
         "fact": "permits_termination_for_convenience",
         "label": "Agreement permits termination for convenience",
         "expected": true,
-        "hint": "Termination without cause. Ignore termination for breach."
+        "hint": "Termination without cause. Ignore termination for breach.",
+        "true_terms": [
+          "convenience",
+          "without cause",
+          "any reason",
+          "no reason"
+        ],
+        "false_terms": [
+          "not terminate",
+          "no right to terminate"
+        ]
       },
       "conditions": [
         {
@@ -104,7 +116,15 @@
           "id": "notice-written",
           "fact": "termination_notice_written",
           "label": "Written notice",
-          "expected": true
+          "expected": true,
+          "true_terms": [
+            "written",
+            "in writing"
+          ],
+          "false_terms": [
+            "oral",
+            "verbal"
+          ]
         }
       ],
       "product_defaults": {
@@ -135,7 +155,18 @@
         "id": "applies",
         "fact": "auto_renews",
         "label": "Agreement renews automatically",
-        "expected": true
+        "expected": true,
+        "true_terms": [
+          "automatically renew",
+          "renew automatically",
+          "renews automatically",
+          "auto-renew"
+        ],
+        "false_terms": [
+          "not renew",
+          "not automatically renew",
+          "no automatic renewal"
+        ]
       },
       "conditions": [
         {
@@ -153,7 +184,20 @@
           "fact": "renewal_cancellable_without_penalty",
           "label": "Cancellable without penalty",
           "expected": true,
-          "hint": "Answer yes only if the wording says so. Silence is a missing gap."
+          "hint": "Answer yes only if the wording says so. Silence is a missing gap.",
+          "true_terms": [
+            "without penalty",
+            "without charge",
+            "no penalty",
+            "free of charge",
+            "without liability"
+          ],
+          "false_terms": [
+            "penalty",
+            "cancellation fee",
+            "termination fee",
+            "early termination charge"
+          ]
         }
       ],
       "product_defaults": {
@@ -193,7 +237,8 @@
           "rejected": [
             "counterparty"
           ],
-          "hint": "organization_customer means the organization's own customer."
+          "hint": "organization_customer means the organization's own customer.",
+          "party_role": "owner"
         }
       ],
       "product_defaults": {

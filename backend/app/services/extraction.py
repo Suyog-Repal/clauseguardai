@@ -1,6 +1,7 @@
 import re
 
 from docx.oxml.ns import qn
+from lxml import etree
 
 from app.guardrails.docx import read_package
 from app.schemas.contract import (
@@ -13,6 +14,16 @@ from app.services.word_text import paragraphs, value
 COMPLEX = {qn("w:" + name) for name in (
     "drawing", "pict", "fldChar", "altChunk", "txbxContent", "sym", "rPrChange", "pPrChange",
     "numberingChange", "cellMerge", "tblPrChange", "trPrChange", "tcPrChange", "sectPrChange")}
+
+
+def hidden(run: etree._Element) -> bool:
+    """Text with hidden formatting or a size of 2 points or less (w:sz counts half-points)."""
+    props = run.find(qn("w:rPr"))
+    if props is None or not "".join(t.text or "" for t in run.iter(qn("w:t"))).strip():
+        return False
+    vanish, size = props.find(qn("w:vanish")), value(props, "sz")
+    return (vanish is not None and vanish.get(qn("w:val"), "1") not in ("0", "false")) \
+        or (size.isdigit() and int(size) <= 4)
 
 
 def extract(data: bytes, filename: str) -> ParseResult:
@@ -107,6 +118,9 @@ def extract(data: bytes, filename: str) -> ParseResult:
     if auto:
         warnings.append(ExtractionWarning(code="automatic_numbering",
             message="Word list items are preserved. Generated list labels are not reproduced."))
+    if any(hidden(run) for run in body.iter(qn("w:r"))):
+        warnings.append(ExtractionWarning(code="hidden_text",
+            message="The document contains hidden or unreadably small text. It is included below and may not be visible in Word."))
     if extra or any(node.tag in COMPLEX for node in body.iter()):
         warnings.append(ExtractionWarning(code="complex_content",
             message="Compare with the original. Formatting revisions, fields, drawings, notes and headers or footers may be incomplete."))

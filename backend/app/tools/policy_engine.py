@@ -111,7 +111,7 @@ def assess_fact(condition: NumericCondition | BooleanCondition | SemanticConditi
         result.observed.append(show(fact))
         if problem:
             result.invalid += 1
-            outcome, issue = "review", ("invalid_evidence", problem)
+            outcome, issue = "review", (getattr(problem, "code", "invalid_evidence"), problem)
         elif fact.ambiguous:
             outcome, issue = "review", ("ambiguous_fact", f"{condition.label} is ambiguous.")
         else:
@@ -144,7 +144,7 @@ def assess_mutual(condition: MutualObligationCondition, facts: ClauseFacts,
         result.observed.append(f"{words(claim.obligor)} {verb} {words(claim.beneficiary)}")
         if problem:
             result.invalid += 1
-            result.issues.append(("invalid_evidence", problem))
+            result.issues.append((getattr(problem, "code", "invalid_evidence"), problem))
         elif claim.ambiguous:
             result.issues.append(("ambiguous_fact", f"{condition.label} is ambiguous."))
         elif claim.obligor == claim.beneficiary == "each_party":
@@ -255,7 +255,7 @@ def evaluate_rule(rule: Rule, facts: ClauseFacts, contract: ParseResult,
     confidence = min((c.confidence for c in claims), default=None)
     if confidence is not None and confidence < defaults.min_extraction_confidence:
         reasons.append(EscalationReason(code="low_confidence", basis="product",
-            message=f"Extraction confidence {confidence:.2f} is below {defaults.min_extraction_confidence:.2f}."))
+            message="The AI reported doubt about its own reading."))
     if not checker.context_matches(facts):
         reasons.append(EscalationReason(code="context_mismatch", basis="guardrail",
             message="Supplied section or revision details differ from the parsed contract."))
@@ -308,10 +308,18 @@ def not_evaluated(rule: Rule, clause_id: str | None, code: ReasonCode, message: 
         escalation_reasons=reasons)
 
 
+def checker_for(contract: ParseResult, playbook: Playbook) -> EvidenceChecker:
+    """Build an evidence checker that knows this playbook's party roles."""
+    roles = {item.fact: item.party_role for rule in playbook.rules
+             for item in [*rule.conditions, *rule.product_defaults.review_checks]
+             if isinstance(item, (SemanticCondition, ReviewCheck)) and item.party_role}
+    return EvidenceChecker(contract, playbook.organization, dict(roles))
+
+
 def evaluate_contract(contract: ParseResult, facts: ContractFacts, playbook: Playbook,
                       retrieved: dict[str, RetrievalResult] | None = None) -> PolicyReport:
     """Evaluate every applicable rule for every clause and report all gaps in coverage."""
-    checker = EvidenceChecker(contract)
+    checker = checker_for(contract, playbook)
     results: list[PolicyResult] = []
     unmatched: list[str] = []
     for entry in facts.clauses:

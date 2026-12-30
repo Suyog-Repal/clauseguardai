@@ -4,6 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 Slug = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_-]{0,63}$")]
 Text = Annotated[str, Field(min_length=1, max_length=2000)]
+PartyRole = Literal["owner", "liable"]  # lets code check which party the wording names
 Severity = Literal["low", "medium", "high", "critical"]
 Unit = Literal["days", "business_days", "weeks", "months", "years",
                "months_of_fees", "years_of_fees", "percent", "currency", "other"]
@@ -31,6 +32,9 @@ class BooleanCondition(Strict):
     label: Text
     hint: str = Field(default="", max_length=500)  # reading guidance, not policy
     expected: bool
+    # Words that confirm each answer when they appear in the quotation.
+    true_terms: list[Text] = []
+    false_terms: list[Text] = []
 
 
 class SemanticCondition(Strict):
@@ -43,6 +47,7 @@ class SemanticCondition(Strict):
     hint: str = Field(default="", max_length=500)  # reading guidance, not policy
     accepted: list[Slug] = Field(min_length=1)
     rejected: list[Slug]
+    party_role: PartyRole | None = None
 
     @model_validator(mode="after")
     def disjoint(self) -> "SemanticCondition":
@@ -81,6 +86,7 @@ class ReviewCheck(Strict):
     hint: str = Field(default="", max_length=500)  # reading guidance, not policy
     clear_values: list[Slug]
     flag_values: list[Slug]
+    party_role: PartyRole | None = None
     message: Text
 
 

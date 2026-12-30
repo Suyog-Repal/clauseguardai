@@ -29,6 +29,7 @@ export interface ParsedContract {
 }
 
 const errors: Record<string, string> = {
+  too_many_requests: 'Too many documents were uploaded in a short time. Wait a minute and try again.',
   invalid_docx: 'This document is damaged or is not a DOCX. Save a new copy in Word.',
   empty_document: 'No readable body text found. Choose a document with selectable text.',
   unsupported_file: 'Choose a standard Word document (.docx).',

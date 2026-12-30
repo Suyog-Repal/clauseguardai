@@ -8,15 +8,16 @@ from app.schemas.facts import Evidence
 
 NOTICE = ("AI-assisted draft for human review. It is not legal advice, and no proposed wording "
           "has been legally approved or accepted.")
-Step = Literal["parse", "understand", "retrieve", "validate_evidence", "evaluate", "redline",
+Step = Literal["parse", "understand", "retrieve", "validate_evidence", "evaluate", "assess_confidence", "redline",
                "validate_recommendations", "human_review", "assemble"]
 
 
 class ReviewError(Exception):
     """The whole review failed. Codes are safe to show."""
 
-    def __init__(self, code: str, status: int = 502):
+    def __init__(self, code: str, status: int = 502, retry_after: int | None = None):
         self.code = code
+        self.retry_after = retry_after
         self.status = status
         super().__init__(code)
 
@@ -42,9 +43,23 @@ class TraceStep(BaseModel):
     calls: list[ModelCall] = []
 
 
+class ConfidenceReason(BaseModel):
+    code: str
+    effect: Literal["supports", "medium", "low"]  # the level this reason limits it to
+    message: str
+
+
+class Confidence(BaseModel):
+    """How well the evidence supports a result. Not a probability, risk or approval."""
+
+    level: Literal["high", "medium", "low"]
+    reasons: list[ConfidenceReason] = []
+
+
 class Finding(PolicyResult):
     id: str
     title: str
+    confidence: Confidence = Confidence(level="low")
 
 
 class PolicyCoverage(BaseModel):
@@ -58,7 +73,8 @@ class PolicyCoverage(BaseModel):
 
 
 class RecommendationCheck(BaseModel):
-    code: Literal["source_text", "changes_text", "separate_edit", "numbers", "names", "policy"]
+    code: Literal["source_text", "changes_text", "separate_edit", "numbers", "names", "party_terms",
+                  "placeholders", "obligations", "contradiction", "scope", "safe_text", "policy"]
     outcome: Literal["passed", "failed", "unverified"]
     message: str
 
@@ -69,13 +85,17 @@ class Recommendation(BaseModel):
     rule_id: str
     kind: Literal["replacement", "conditional", "clarification"]
     original_text: str | None
-    proposed_text: str | None  # withheld when a check fails
+    proposed_text: str | None
+    withheld_reason: str | None = None
     explanation: str
     business_rationale: str
     evidence: list[Evidence]
     assumptions: list[str]
     unresolved_issues: list[str]
     checks: list[RecommendationCheck]
+    confidence: Confidence = Confidence(level="low")
+    # How to present the edit. No value means accepted.
+    disposition: Literal["verified_suggestion", "review_required", "withheld", "clarification"] = "review_required"
     # Escalation is triggered by policy or uncertainty. Approval is always needed.
     escalation_required: bool
     escalation_reasons: list[EscalationReason]
@@ -109,6 +129,7 @@ class ReviewReport(BaseModel):
     metadata: ContractMetadata
     status: Literal["complete", "incomplete"]
     incomplete_reasons: list[ReviewWarning]
+    conclusion: str
     requires_human_review: bool
     coverage: list[PolicyCoverage]
     findings: list[Finding]

@@ -17,8 +17,9 @@ from app.schemas.review import ModelCall, ReviewError
 # https://console.groq.com/docs/structured-outputs lists models with constrained decoding.
 STRICT_MODELS = {"openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"}
 RETRYABLE = {"timeout", "connection_failed", "provider_unavailable", "invalid_output"}
-FATAL = {"ai_auth_failed", "model_unavailable"}  # every later call would fail too
+FATAL = {"ai_auth_failed", "model_unavailable", "quota_exhausted"}  # every later call would fail too
 MAX_RATE_LIMIT_WAITS = 5
+QUOTA_SECONDS = 90  # per-minute limits clear sooner, so a longer wait is a daily quota
 UNSUPPORTED = {"title", "default", "description", "minLength", "maxLength", "pattern",
                "minimum", "maximum", "minItems", "maxItems"}
 
@@ -79,6 +80,7 @@ class GroqClient:
         self._sleep = sleep
         self._resume_at = 0.0  # shared, so one 429 pauses every worker
         self.fatal: str | None = None
+        self.retry_after: int | None = None  # set when the provider quota is used up
         self._http = httpx.AsyncClient(
             base_url=settings.groq_base_url.rstrip("/") + "/", transport=transport,
             timeout=httpx.Timeout(settings.groq_timeout_seconds, connect=10),
@@ -101,12 +103,14 @@ class GroqClient:
 
     async def complete[T: BaseModel](
         self, agent: Literal["understanding", "redlining", "verification"], system: str, user: str,
-        output: type[T], enums: dict[str, list[str]], deadline: float,
+        output: type[T], enums: dict[str, list[str]], deadline: float, max_tokens: int | None = None,
     ) -> tuple[T, ModelCall]:
         call = ModelCall(agent=agent, model=self.model, status="ok")
         schema = strict_schema(output, enums)
+        # The provider reserves the output allowance, so ask only for what is likely needed.
+        allowance = min(max_tokens or self.max_tokens, self.max_tokens)
         body: dict[str, Any] = {"model": self.model, "temperature": 0,
-                                "max_completion_tokens": self.max_tokens}
+                                "max_completion_tokens": allowance}
         if self.model in STRICT_MODELS:
             body["response_format"] = {"type": "json_schema", "json_schema": {
                 "name": output.__name__, "strict": True, "schema": schema}}
@@ -116,7 +120,7 @@ class GroqClient:
         if self.model.startswith("openai/gpt-oss"):
             body |= {"reasoning_effort": self._effort, "include_reasoning": False}
         body["messages"] = [{"role": "system", "content": system}, {"role": "user", "content": user}]
-        estimate = len(json.dumps(body)) // 4 + self.max_tokens
+        size = len(json.dumps(body, ensure_ascii=False)) // 4
         started = time.monotonic()
         failures = waits = 0
         while True:
@@ -133,11 +137,18 @@ class GroqClient:
                     break
                 await self._sleep(self._resume_at - now)
                 continue
-            result, retry_after = await self._attempt(body, output, estimate, deadline, call)
+            result, retry_after = await self._attempt(
+                body, output, size + body["max_completion_tokens"], deadline, call)
             if not isinstance(result, str):
                 call.latency_ms = round((time.monotonic() - started) * 1000)
                 return result, call
             code = result
+            if code == "output_truncated" and body["max_completion_tokens"] < self.max_tokens:
+                body["max_completion_tokens"] = self.max_tokens
+                continue
+            if code == "rate_limited" and retry_after is not None and retry_after > QUOTA_SECONDS:
+                code = "quota_exhausted"
+                self.retry_after = math.ceil(retry_after)
             if code in FATAL:
                 self.fatal = code
             if code == "rate_limited" and waits < MAX_RATE_LIMIT_WAITS:
@@ -148,6 +159,10 @@ class GroqClient:
             if code not in RETRYABLE or failures >= self._retries:
                 break
             failures += 1
+            if code == "invalid_output":
+                # An identical request tends to fail the same way, and strict mode can
+                # report a cut-off answer as invalid.
+                body |= {"temperature": 0.2, "max_completion_tokens": self.max_tokens}
             pause = retry_after if retry_after is not None else 2 ** (failures - 1) + random.uniform(0, 0.5)
             await self._sleep(max(0, min(pause, deadline - time.monotonic())))
         call.status = code

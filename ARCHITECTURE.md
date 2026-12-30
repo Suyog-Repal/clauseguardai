@@ -39,7 +39,7 @@ tools/playbook.py loads versioned JSON playbooks and retrieves rules by exact ID
 | NOT_APPLICABLE | Validated wording shows the policy is not triggered. |
 | NOT_EVALUATED | No clause was matched, or the clause ID is unknown. |
 
-Status, `severity`, `extraction_confidence`, `evidence_status` and human review are separate fields. guardrails/verification.py decides `verification`. Tracked changes, a revised parent or related removed text always require a person, even for a compliant clause. Each escalation reason names its basis: official, product or guardrail.
+Status, `severity`, `confidence`, `evidence_status` and human review are separate fields. guardrails/verification.py decides `verification`. Tracked changes, a revised parent or related removed text always require a person, even for a compliant clause. Each escalation reason names its basis: official, product or guardrail.
 
 - PB-001 is a maximum, as the official text states. A three-month cap is compliant. Who the cap and damages exclusions protect is a product review check that never changes the status.
 - PB-002 checks both the 30 days and that notice is written.
@@ -47,7 +47,7 @@ Status, `severity`, `extraction_confidence`, `evidence_status` and human review 
 - PB-005 is a violation only when one party's obligation is stated and the other's is expressly denied. Silence needs review.
 - Clear PB-002 and PB-003 violations are not escalated by default, so they can proceed to suggested wording. This is a product setting.
 
-Quotes prove that wording exists, not that it was classified correctly. Semantic accuracy depends on the agent, whose confidence scores are self-reported and usually near 1. Conditions split across clauses are assessed per clause and usually need review.
+Quotes prove that wording exists, not that it was classified correctly. Semantic accuracy depends on the agent. Its self-reported `extraction_confidence` is almost always near 1, so it can lower trust but never raise it. Conditions split across clauses are assessed per clause and usually need review.
 
 ## Review workflow
 
@@ -60,8 +60,9 @@ services/review.py runs explicit steps in order. Each is recorded in the trace a
 | retrieve | tools | Match categories to playbook rules. |
 | validate_evidence | guardrails | Check every quotation, source and stated amount. |
 | evaluate | tools | Decide policy status. No model is involved. |
+| assess_confidence | guardrails/confidence.py | Rate each finding High, Medium or Low, with reasons. |
 | redline | agents/redlining.py | Draft edits for violations, uncertain findings and flagged review points. |
-| validate_recommendations | guardrails, understanding agent, policy engine | Check each edit, then read the redrafted clause afresh and evaluate it again. |
+| validate_recommendations | guardrails, understanding agent, policy engine | Check each edit, then evaluate the redrafted clause again. Unless only an amount changed, it is read afresh first. |
 | human_review | guardrails | Apply escalation, injection and coverage checks. |
 | assemble | services | Build the report. |
 
@@ -69,11 +70,36 @@ services/review.py runs explicit steps in order. Each is recorded in the trace a
 
 **Redlining agent.** An edit names an exact passage and its replacement, so the rest of the clause is untouched by construction. An edit is withheld if the passage is not found exactly once, overlaps another edit, changes nothing, uses a number found in neither clause nor policy, or still fails the policy. Placeholders, unfamiliar names and remaining review points leave it unverified. The engine's status decides whether an edit is a replacement or conditional.
 
+**Confidence.** Confidence says how well the evidence supports a result. It is not a probability, a risk level or an approval.
+
+| Level | Typical reasons |
+| --- | --- |
+| High | Quotations match, and code can corroborate the reading. |
+| Medium | Tracked changes, an exception outside the quotation, an opposite result in another clause, unread clauses, or a reading that rests only on AI interpretation. |
+| Low | Missing, ambiguous or conflicting facts, invalid evidence, the wrong party, or instruction-like text. |
+
+Low confidence always goes to a person. Medium confidence does too when the result is reassuring (compliant or not applicable).
+
+**Redline checks.** guardrails/redline_checks.py also looks for reversed, dropped or added duties, clauses that contradict themselves, undefined party names and placeholders. For indemnities it compares protections, kinds of loss and triggers between the parties. guardrails/parties.py reads party names from the opening definitions. If they are unclear, party checks do not guess.
+
+| Disposition | Meaning |
+| --- | --- |
+| verified_suggestion | A replacement for a high-confidence violation that passed every check. |
+| review_required | Usable wording with open points. |
+| withheld | Unsafe, or could not be verified. `withheld_reason` says why and no wording is returned. |
+| clarification | A question. No wording was drafted. |
+
+No disposition means accepted.
+
 **Escalation and approval.** `escalation_required` follows the finding. `approval_status` is always pending, including for clear violations that are not escalated.
 
-**Untrusted content.** Contract text is sent as JSON data, separate from instructions. Agents have no tools. Text that resembles instructions escalates every finding in the document. Clauses that mention a policy topic but were not classified under it are listed as warnings.
+**Untrusted content.** Contract text is sent as JSON data, separate from instructions. Agents have no tools. Text that addresses a reviewer or AI, and hidden or tiny text, escalates every finding in the document. Such clauses are read alone and never used as context for others. Detection also sees through invisible characters. It is pattern-based, so the engine and evidence checks remain the main defence. Clauses that mention a policy topic but were not classified under it are listed as warnings.
 
 **Provider limits.** agents/groq.py uses strict JSON schemas where supported and validates everything with Pydantic. Retries, waits and concurrency are bounded, and one deadline covers the review. The client watches the token window and pauses before a request that would be refused. Provider error text is never passed on, because it can quote the input.
+
+Short titles need no model call. When an edit changes only an amount, code recalculates the result (guardrails/numeric_edit.py) instead of asking the model again. That confirms the new amount but relies on the first reading of what the amount means. If a numeric term is missing although the clause states an unreported period, the clause is read once more. Invalid output is retried with a small variation, then the batch is split once.
+
+**Usage limits.** guardrails/rate_limit.py limits reviews per client and per day for the whole service, and parses per minute. review_api.py caps concurrent reviews. Limits are checked before any model call. A provider wait of more than 90 seconds counts as `quota_exhausted`, and new reviews are refused until it ends. Counters live in memory, so they reset on restart and are not shared between processes. X-Forwarded-For is used only when `TRUSTED_PROXY_HOPS` is set.
 
 **Failure.** Unread clauses, missing drafts and unchecked edits make the report incomplete. Coverage says "no clause found" only if every clause was read, and "unknown" otherwise. If nothing could be read, the review returns an error.
 

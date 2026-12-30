@@ -97,3 +97,29 @@ The account allows 8,000 tokens per minute, and requests reserve their output al
 ### Verification
 
 All 198 backend tests, ESLint, strict TypeScript and the production build passed. Live checks used openai/gpt-oss-120b with strict output: full reviews of the contract-only sample, a second contract with different wording, and one with a tracked 30-to-60-day change, a negated cap and embedded instructions. A local stand-in for the provider confirmed that disconnecting cancels the call. Headless Edge covered a live review, a simulated rate-limit error and retry, cancellation, and the earlier upload checks at 1280 and 375 pixels.
+
+## Phase 4: confidence, verification and guardrails
+
+### Broader injection patterns matched ordinary contract wording
+
+The first version flagged "You are an independent contractor", "held in confidence" and "shall not train any AI model". One match escalates the whole report, so this would have made results useless. Patterns now need wording that addresses the reader. Tests cover both attacks and ordinary clauses.
+
+### A mutual indemnity was withheld by mistake (live)
+
+"Each party shall indemnify" was treated as naming a different party from the vendor or customer. A shared duty now counts for each side.
+
+### Two notice periods were missed (live)
+
+In one run the model reported no number for a clause that says "7 days" and "10 days". Both violations became "needs review". Code already lists stated periods, so it now asks for one more reading when a numeric term is missing and a period is unreported.
+
+### Invalid output on every attempt (live)
+
+One review failed after three invalid answers. Two diagnostic calls afterwards returned normal answers, so the exact cause was not captured. The retries were identical requests at temperature 0. Retries now vary slightly and use the full output allowance, and a failing batch is split once.
+
+### Indemnity scope
+
+The Phase 3 draft had the vendor cover its own breach while the customer covered use of the services. In the final live run the draft was mutual but said "the other party's use of the services", which reverses the trigger. The scope check flagged it, so it was not presented as verified.
+
+### Verification
+
+All 244 backend tests, ESLint, strict TypeScript and the production build passed. Three live browser reviews of the sample ran: two completed, and one failed with the invalid output described above. The final one took 117 seconds, four model calls and about 14,900 tokens. It found six violations and marked three edits as verified. Upload, playbook, simulated rate-limit, cancellation and 375-pixel layout checks passed in headless Edge.

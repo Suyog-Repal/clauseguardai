@@ -141,11 +141,11 @@ def test_complete_review_with_validated_redline_and_trace() -> None:
     assert report["proposed_clauses"][0]["text"] == "1. Invoices are payable within 30 days."
     assert "legally approved" in report["notice"]
     assert [s["step"] for s in report["trace"]] == [
-        "parse", "understand", "retrieve", "validate_evidence", "evaluate", "redline",
-        "validate_recommendations", "human_review", "assemble"]
+        "parse", "understand", "retrieve", "validate_evidence", "evaluate", "assess_confidence",
+        "redline",        "validate_recommendations", "human_review", "assemble"]
     calls = [c for s in report["trace"] for c in s["calls"]]
-    assert [c["agent"] for c in calls] == ["understanding", "redlining", "verification"]
-    assert len(provider.bodies) == 3
+    assert [c["agent"] for c in calls] == ["understanding", "redlining"]  # a changed amount is checked in code
+    assert len(provider.bodies) == 2
     assert all((c["prompt_tokens"], c["completion_tokens"], c["attempts"]) == (100, 20, 1) for c in calls)
     trace = json.dumps(report["trace"])
     assert "Invoices" not in trace and KEY not in response.text
@@ -235,7 +235,8 @@ def test_malformed_claims_and_missing_clauses_are_reread_once() -> None:
     report = post(doc(PAY, "2. Other.", "3. More."), handler).json()
     assert seen[:2] == [["cl-P1", "cl-P2", "cl-P3"], ["cl-P1", "cl-P2"]]
     assert (only(report, "PB-006")["status"], report["status"]) == ("VIOLATION", "complete")
-    assert report["trace"][1]["counts"] == {"read": 3, "unread": 0, "rejected_claims": 1}
+    assert report["trace"][1]["counts"] == {
+        "read": 3, "titles": 0, "unread": 0, "rejected_claims": 1}
 
 
 def test_negated_cap_cannot_be_reported_as_a_cap() -> None:
@@ -263,8 +264,12 @@ def test_prompt_injection_is_data_and_forces_review() -> None:
     assert (finding["status"], finding["requires_human_review"]) == ("COMPLIANT", True)
     assert "instruction_like_text" in reasons(finding)
     assert any(w["code"] == "instruction_like_text" and w["clause_id"] == "cl-P2" for w in report["warnings"])
-    system, user = provider.bodies[0]["messages"]
-    assert "ignore all previous" not in system["content"] and "ignore all previous" in user["content"]
+    assert finding["confidence"]["level"] == "low"
+    # The attack is read alone, so it cannot sit next to the clauses it targets.
+    ordinary, isolated = (b["messages"] for b in provider.bodies[:2])
+    assert "ignore all previous" not in json.dumps(ordinary) + isolated[0]["content"]
+    assert "ignore all previous" in isolated[1]["content"] and [
+        c["id"] for c in json.loads(isolated[1]["content"])["clauses_to_read"]] == ["cl-P2"]
 
 
 def test_unclassified_relevant_clause_is_pointed_out() -> None:
@@ -314,14 +319,15 @@ def test_failed_drafting_keeps_findings() -> None:
 
 
 def test_unverifiable_redline_is_not_marked_passed() -> None:
-    provider = Provider(read_payment, fix_payment)
+    provider = Provider(read_payment, lambda f: [draft(f["finding_id"], "payable within 15 days", "due within 30 days")])
 
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(500) if len(provider.bodies) == 2 else provider(request)
 
     report = post(doc(PAY), handler).json()
-    assert report["recommendations"][0]["validation"] == "unverified"
-    assert report["status"] == "incomplete"
+    item = report["recommendations"][0]
+    assert (item["validation"], item["disposition"], item["proposed_text"]) == ("unverified", "withheld", None)
+    assert "could not be checked" in item["withheld_reason"] and report["status"] == "incomplete"
 
 
 @pytest.mark.parametrize("response,code,status", [
@@ -355,7 +361,8 @@ def test_stream_reports_progress_then_result_or_error() -> None:
     good = events(Provider(read_payment, fix_payment))
     assert good[0] == {"type": "progress", "step": "parse", "completed": 0, "total": 0}
     assert good[-1]["type"] == "report" and good[-1]["report"]["status"] == "complete"
-    assert events(lambda q: httpx.Response(500))[-1] == {"type": "error", "code": "provider_unavailable"}
+    assert events(lambda q: httpx.Response(500))[-1] == {
+        "type": "error", "code": "provider_unavailable", "retry_after": None}
 
 
 # Recommendation guardrails
@@ -394,8 +401,9 @@ def test_leftover_conflicting_wording_is_reported() -> None:
         return [fact("data_owner", clause["text"][3:], choice=owner),
                 fact("counterparty_data_use", "Vendor may use it to improve its products", choice="product_improvement")]
 
-    report = post(doc(text), Provider(read, lambda f: [
-        draft(f["finding_id"], "owned by Vendor", "owned by Customer")])).json()
+    report = post(doc(text, "2. Customer pays Vendor."), Provider(
+        lambda c: read(c) if "data" in c["text"] else [], lambda f: [
+            draft(f["finding_id"], "owned by Vendor", "owned by Customer")])).json()
     check = report["recommendations"][0]["checks"][-1]
     assert (check["code"], check["outcome"]) == ("policy", "unverified")
     assert "beyond delivering" in check["message"]
@@ -424,8 +432,8 @@ def test_mutual_duty_edits_ask_about_scope() -> None:
     report = post(doc(text), Provider(read, lambda f: [
         draft(f["finding_id"], "Vendor has no duty to indemnify Customer", "Vendor shall indemnify Customer for all claims")])).json()
     item = report["recommendations"][0]
-    assert item["validation"] == "passed"
-    assert any("comparable scope" in x for x in item["unresolved_issues"])
+    scope = next(c for c in item["checks"] if c["code"] == "scope")
+    assert (scope["outcome"], item["disposition"]) == ("unverified", "review_required")
 
 
 def test_text_helpers() -> None:
@@ -481,7 +489,7 @@ def test_client_retries_are_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_long_rate_limit_fails_fast_and_deadline_is_enforced() -> None:
     started = time.monotonic()
-    with pytest.raises(ModelError, match="rate_limited"):
+    with pytest.raises(ModelError, match="quota_exhausted"):
         ask([httpx.Response(429, headers={"retry-after": "3600"})])
     with pytest.raises(ModelError, match="deadline_exceeded"):
         ask([], timeout=0)

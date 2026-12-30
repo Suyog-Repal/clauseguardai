@@ -22,6 +22,28 @@ This makes real, billable calls. It checks the model, runs both agents and print
 
 A short contract uses about four requests and 15,000 tokens. On an 8,000 tokens-per-minute limit that takes one to two minutes, mostly waiting. Limits are adjustable: see backend/.env.example and app/config.py.
 
+### Reading the results
+
+- **Confidence** (High, Medium or Low) shows how well the evidence supports a finding, with reasons. The AI's own score never raises it.
+- **Severity**, policy status, escalation and approval are shown separately.
+- **Verified suggestion** means the wording passed every automated check. **Needs further review** lists what is open. **Wording withheld** says why no wording is shown.
+- Every edit still needs human approval. Nothing is accepted automatically, and an incomplete review never supports a decision to sign.
+
+### Usage limits
+
+| Setting | Default | Limits |
+| --- | --- | --- |
+| REVIEW_MAX_ACTIVE | 2 | Reviews running at once |
+| REVIEW_LIMIT_PER_CLIENT | 5 | Reviews per client address in each window |
+| REVIEW_LIMIT_WINDOW_SECONDS | 3600 | Length of that window |
+| REVIEW_LIMIT_PER_DAY | 20 | Reviews per 24 hours, all clients together |
+| PARSE_LIMIT_PER_MINUTE | 30 | Parsed documents per client |
+| TRUSTED_PROXY_HOPS | 0 | Reverse proxies in front of the API |
+
+Set the per-client, per-day or parse limit to 0 to turn it off. Behind a proxy, set TRUSTED_PROXY_HOPS correctly, or all users share one limit. Counters are kept in memory, so run one API process. Failed reviews count too.
+
+Refusals carry `Retry-After` and `error.retry_after` in seconds. Codes are `review_busy`, `review_limit_reached`, `daily_limit_reached`, `too_many_requests` and `quota_exhausted`.
+
 ### Review API
 
 `POST /api/v1/contracts/review` takes multipart fields `file` and `playbook_id`. The server parses the original DOCX again.
@@ -29,7 +51,7 @@ A short contract uses about four requests and 15,000 tokens. On an 8,000 tokens-
 - By default it returns one JSON report.
 - With `Accept: application/x-ndjson` it streams `progress` and `heartbeat` events, then one `report` or `error`. Closing the connection cancels the review.
 
-`status` is `incomplete` when any clause, recommendation or check could not be processed. If no clause can be read, the request fails with an error code such as `ai_not_configured`, `rate_limited` or `provider_unavailable`. There is no mock fallback.
+`status` is `incomplete` when any clause, recommendation or check could not be processed. If no clause can be read, the request fails with an error code such as `ai_not_configured`, `rate_limited` `quota_exhausted` or `provider_unavailable`. There is no mock fallback.
 
 ## Playbook and policy engine
 

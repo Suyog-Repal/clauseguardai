@@ -14,6 +14,7 @@ from starlette.exceptions import HTTPException
 
 from app.config import Settings
 from app.contracts import multipart_schema, parse_upload
+from app.guardrails.rate_limit import SlidingWindow, client_key
 from app.playbooks_api import PlaybookNotFound, playbook_router
 from app.review_api import review_router
 from app.schemas.contract import ParseError, ParseResult
@@ -30,19 +31,25 @@ class Health(BaseModel):
     status: Literal["ok"] = "ok"
 
 
-def error(status: int, code: str, headers: dict[str, str] | None = None) -> JSONResponse:
-    return JSONResponse({"error": {"code": code}}, status_code=status, headers=headers)
+def error(status: int, code: str, headers: dict[str, str] | None = None,
+          retry_after: int | None = None) -> JSONResponse:
+    detail: dict[str, str | int] = {"code": code}
+    if retry_after is not None:
+        detail["retry_after"] = retry_after
+        headers = {**(headers or {}), "Retry-After": str(retry_after)}
+    return JSONResponse({"error": detail}, status_code=status, headers=headers)
 
 
 def create_app(settings: Settings, transport: httpx.AsyncBaseTransport | None = None) -> FastAPI:
     api = FastAPI(title="ClauseGuard AI")
     store = PlaybookStore.load(settings.playbook_dir)
+    parse_limit = SlidingWindow(settings.parse_limit_per_minute, 60, "too_many_requests")
     api.include_router(playbook_router(store))
     api.include_router(review_router(settings, store, transport))
 
     @api.exception_handler(ReviewError)
     async def review_error(_: Request, exc: ReviewError) -> JSONResponse:
-        return error(exc.status, exc.code, {"Cache-Control": "no-store"})
+        return error(exc.status, exc.code, {"Cache-Control": "no-store"}, exc.retry_after)
 
     @api.exception_handler(PlaybookNotFound)
     async def missing_playbook(_: Request, exc: PlaybookNotFound) -> JSONResponse:
@@ -54,6 +61,7 @@ def create_app(settings: Settings, transport: httpx.AsyncBaseTransport | None = 
 
     @api.post("/api/v1/contracts/parse", openapi_extra=multipart_schema)
     async def parse_contract(request: Request, response: Response) -> ParseResult:
+        parse_limit.take(client_key(request, settings.trusted_proxy_hops))
         response.headers["Cache-Control"] = "no-store"
         return await parse_upload(request, settings.max_upload_mb * 1024**2)
 
