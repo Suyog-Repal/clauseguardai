@@ -1,5 +1,14 @@
 const base = (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\/+$/, '')
 
+export interface Revision {
+  kind: 'insertion' | 'deletion' | 'move_to' | 'move_from' | 'paragraph_inserted' | 'paragraph_joined'
+  text: string
+  source: string
+  revision_id: string | null
+  author: string | null
+  date: string | null
+}
+
 export interface ParsedContract {
   metadata: { filename: string; size_bytes: number; clause_count: number }
   clauses: Array<{
@@ -8,7 +17,14 @@ export interface ParsedContract {
     level: number
     text: string
     sources: string[]
+    parent_id: string | null
+    section: string[]
+    revisions: Revision[]
+    text_status: 'original' | 'proposed_final'
+    requires_human_review: boolean
   }>
+  removed: Array<{ source: string; parent_id: string | null; section: string[]; revisions: Revision[] }>
+  requires_human_review: boolean
   warnings: Array<{ code: string; message: string; clause_id: string | null }>
 }
 
@@ -37,7 +53,7 @@ export function parseContract(file: File, signal: AbortSignal,
     request.upload.onload = () => progress(100)
     request.onload = () => {
       const data = request.response
-      if (request.status === 200 && data?.metadata && data.clauses?.length && Array.isArray(data.warnings)) {
+      if (request.status === 200 && data?.metadata && data.clauses?.length && Array.isArray(data.removed) && Array.isArray(data.warnings)) {
         resolve(data)
       } else {
         reject(new Error(errors[data?.error?.code] ?? 'Unable to parse this document. Please try again.'))

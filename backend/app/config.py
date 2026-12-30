@@ -1,4 +1,4 @@
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -7,5 +7,9 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
     groq_api_key: SecretStr | None = None
     max_upload_mb: int = Field(default=10, ge=1, le=50)
-    groq_model: str = "llama-3.3-70b-versatile"
+    groq_model: str = "openai/gpt-oss-120b"
 
+    @field_validator("groq_api_key", mode="before")
+    @classmethod
+    def blank_key_is_missing(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value

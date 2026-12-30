@@ -8,6 +8,10 @@ The goal is to compare vendor terms with a company playbook, propose precise rep
 
 Choose or drop one DOCX in New Review. Selection stays local until you click **Upload and parse**. The preview shows the document name, size, clause count, warnings, outline and source references. Select any clause to highlight it. Replace document opens the file picker. Start over clears the current preview. Overview and Playbook remain empty. No Groq key is needed.
 
+### Tracked changes
+
+Unresolved Word revisions are read as the **proposed final text**: insertions are included and deletions excluded. This is not acceptance. Affected clauses have `text_status: "proposed_final"`, `requires_human_review: true` and a `revisions` list with the kind, text, author and date recorded in the document. Paragraphs that a revision removes entirely are listed under `removed`. The preview marks each affected clause and shows the changes. Tracked formatting changes only produce a general warning.
+
 ### Parsing API
 
 Send one multipart field named `file` to `POST /api/v1/contracts/parse`. For example, from a terminal with the API running, use a synthetic document.
@@ -16,11 +20,11 @@ Send one multipart field named `file` to `POST /api/v1/contracts/parse`. For exa
 curl.exe -F "file=@agreement.docx" http://127.0.0.1:8000/api/v1/contracts/parse
 ```
 
-The JSON response contains metadata, clauses and warnings. Each clause has an ID, kind, level, text and ordered source references. The count includes headings, unclassified blocks and table cell paragraphs. IDs are local to one document. Responses are marked no-store. The application processes files in memory and logs route templates and statuses only. No model is called.
+The JSON response contains metadata, clauses, removed paragraphs and warnings. Each clause has an ID, kind, level, text, ordered source references, a parent clause ID and its section path. The count includes headings, unclassified blocks and table cell paragraphs. IDs are local to one document. Responses are marked no-store. The application processes files in memory and logs route templates and statuses only. No model is called.
 
 Set `MAX_UPLOAD_MB` in backend/.env (default 10, range 1–50, units of 1,048,576 bytes). Restart the backend after changes. Independent expansion and complexity limits still apply. Errors return error.code with 400 for malformed forms, 413 for upload size, 415 for unsupported media and 422 for invalid, unsafe, empty or overly complex documents.
 
-Check the preview against the original. Automatic list labels, visual table layout, images, notes and page furniture are outside the extraction scope. Tracked revisions may show both versions together. This is a text preview, with no legal or AI findings.
+Check the preview against the original. Automatic list labels, visual table layout, images, notes and page furniture are outside the extraction scope. This is a text preview, with no legal or AI findings.
 
 ## Local setup
 
@@ -50,7 +54,7 @@ npm.cmd run build
 npm.cmd run dev
 ```
 
-Open http://localhost:5173 and look for “API connected”. The build runs strict type checking first. Run `npm.cmd run typecheck` separately for quicker checks. VITE_API_BASE_URL is the public API origin without /api/v1. Restart Vite after environment changes. Keep GROQ_API_KEY and GROQ_MODEL exclusively in backend/.env.
+Open http://localhost:5173 and look for “API connected”. The build runs strict type checking first. Run `npm.cmd run typecheck` separately for quicker checks. VITE_API_BASE_URL is the public API origin without /api/v1. Restart Vite after environment changes. Keep GROQ_API_KEY and GROQ_MODEL exclusively in backend/.env. GROQ_MODEL defaults to `openai/gpt-oss-120b`. A blank GROQ_API_KEY is treated as missing. Groq is not called yet.
 
 ## Structure
 

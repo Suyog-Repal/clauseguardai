@@ -10,10 +10,18 @@ The browser checks health at startup and on manual retry after failure. The pick
 
 1. app/contracts.py caps the multipart stream at the configured limit plus 64 KiB of envelope space, sets the parser spool threshold to that cap and checks exact file size. A worker thread handles synchronous parsing. The upload is closed on completion.
 2. guardrails/docx.py checks ZIP paths, entry types, encryption, duplicates, CRCs, main content type and package relationship. Limits are 512 entries, 12 MiB per part, 40 MiB expanded and 200× compression per part. Only selected XML parts are parsed. DTDs are rejected and external entities and network loading are disabled. No relationship targets are fetched.
-3. services/extraction.py traverses the main body using python-docx WordprocessingML elements. Physical table cells prevent duplicate text from merged cells. P2 means body paragraph two. T1.R2.C1.P1 means the first paragraph of table one, row two, cell one. B denotes other wrapper elements. IDs derive from the first source and are stable for repeated parses of unchanged structure.
-4. Word heading styles, literal markers and list metadata identify boundaries. Adjacent unmarked paragraphs can continue the preceding heading or numbered item. Other text remains unclassified. Ambiguity generates a warning with the first affected ID. Explicit line breaks, tabs and visible hyperlink text are retained. Each table paragraph is separately navigable. Body complexity is capped at 150,000 XML elements, 5,000 blocks and one million extracted characters.
+3. services/extraction.py traverses the main body using python-docx WordprocessingML elements. Physical table cells prevent duplicate text from merged cells. P2 means body paragraph two. T1.R2.C1.P1 means the first paragraph of table one, row two, cell one. B denotes other wrapper elements. X1 is the first text box anchored in a paragraph, read once and kept apart from the surrounding sentence. IDs derive from the first source and are stable for repeated parses of unchanged structure.
+4. services/structure.py identifies boundaries from Word heading styles (including styles based on them), ARTICLE lines, literal markers and list metadata. Leading quantities, dates and references such as “Section 5 shall” are not markers. Adjacent unmarked paragraphs can continue the preceding heading or numbered item. Other text remains unclassified. Ambiguity generates a warning with the first affected ID. Explicit line breaks, tabs and visible hyperlink text are retained. Each table paragraph is separately navigable. Body complexity is capped at 150,000 XML elements, 5,000 blocks and one million extracted characters.
 
-Coverage is limited to body paragraph text. Automatic counters are not synthesized. Review revisions and non-body material in the original. This is structural validation, without malware scanning or full OOXML schema validation.
+5. Parent links follow heading levels, decimal prefixes, lettering style and list depth. `parent_id` uses the same source-derived IDs and `section` holds ancestor labels. Unmarked text belongs to the nearest heading or titled number. Relationships are inferred, so check them when boundaries are ambiguous.
+
+### Tracked changes
+
+services/word_text.py reads the proposed final wording: insertions and move destinations are kept, deletions and move origins are excluded. Each change is retained as a Revision on its clause. Fully removed paragraphs go to `removed` with their section. Proposed text is never described as accepted.
+
+Review flags are computed from the revisions and cannot be set by a caller. Policy evaluation must obtain its status from guardrails/verification.py. That gate returns `human_review` when the clause, an ancestor or removed text in the same branch carries revisions, even if every policy check passes. Nothing calls it until Phase 2.
+
+Coverage is limited to body paragraph text and text boxes. Automatic counters are not synthesized. Review formatting revisions and non-body material in the original. This is structural validation, without malware scanning or full OOXML schema validation.
 
 Settings load from the backend working directory and process environment. Request logs include a route template and status. Errors use a stable error.code envelope and omit exception details. No secrets belong in the public build.
 
