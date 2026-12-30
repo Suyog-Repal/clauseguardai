@@ -22,11 +22,11 @@
   --color-good: #2b6348;
 }
 
-html { color-scheme: light; scroll-padding-top: 5rem; }
+html { color-scheme: light; background: var(--color-ground); scroll-padding-top: 5rem; }
 body { background: var(--color-ground); color: var(--color-ink); }
 button:enabled, summary, select { cursor: pointer; }
 :focus-visible { outline: 2px solid var(--color-plum); outline-offset: 2px; }
-header :focus-visible { outline-color: #fff; }
+header :focus-visible, footer :focus-visible { outline-color: #fff; }
 del { text-decoration-thickness: 1.5px; }
 ins { text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
 summary { list-style: none; }
@@ -35,6 +35,11 @@ details[open] > summary .chevron { transform: rotate(180deg); }
 
 @keyframes appear { from { opacity: 0; transform: translateY(4px); } }
 .appear { animation: appear .18s ease-out; }
+/* Landing page: the change is struck out, then written in. Readable without motion. */
+.strike { background: linear-gradient(currentcolor, currentcolor) 0 55% / 100% 2px no-repeat; animation: strike .5s .5s ease-out backwards; }
+.written { animation: written .6s 1s ease-out backwards; }
+@keyframes strike { from { background-size: 0 2px; } }
+@keyframes written { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation: none !important; transition: none !important; }
 }

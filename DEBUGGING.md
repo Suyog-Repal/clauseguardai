@@ -142,3 +142,20 @@ Both names and the common formats now work, invalid origins fail with a clear me
 - Running `npx tsc -b` writes compiled `.js` files into `src`, which Vite then prefers over the TypeScript source. The first browser run tested stale code because of this. Use `npm run typecheck`, which writes nothing.
 - A fourth view button made the contract toolbar too wide at 320 pixels. The browser check caught it.
 - Browser checks used saved live reports with the real export API. No Groq calls were made.
+
+## Phases 7 to 9: public page and release checks
+
+- Production returned 404 for `/app`, because Vercel serves only files that exist. `frontend/vercel.json` now routes `/app` paths to the page. Local browser checks use a small server that applies the same rules and headers.
+- Production also returned 404 for the export route while health returned 200. The API was still running an older build. The README now has a check for this.
+- The markup view showed "services.Vendor" without a space when an edit removed the sentence after it. The word comparison kept the shorter ending and lost the space. Product screenshots exposed it.
+- The main button on the dark band kept its default color. Two conflicting utility classes were joined without merging, so stylesheet order decided. They are now merged.
+- A render check of the formatted contract failed because the test script was named `rich.py`, the same as a library it loaded. Renaming it fixed this.
+
+### Verification
+
+- All 286 backend tests, ESLint, strict TypeScript and the production build passed. npm audit found no vulnerabilities.
+- Edge journeys passed for the public page, routing, upload, review, decisions, exports, errors and cold start, from 320 to 1440 pixels, with WCAG A and AA scans.
+- The revised contract and Word report opened in WPS Writer. In a contract with a header, footer, image, table and mixed fonts, only the approved words changed, and they kept their formatting.
+- Dependencies resolve to prebuilt Linux packages for Python 3.12, 3.13 and 3.14.
+- Reviews were replayed from saved live reports. No Groq calls were made.
+- Not yet checked: the new build in production, which needs a deployment.

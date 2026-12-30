@@ -4,11 +4,13 @@
 
 React → centralized API client → FastAPI → in-memory package checks → python-docx extraction → typed preview.
 
+main.tsx loads one of two separate bundles: the public page (components/Landing.tsx) at `/`, or the app (App.tsx) at `/app`. Vercel serves index.html for `/app` paths only, so other unknown addresses stay 404. frontend/vercel.json also sets a content security policy that allows scripts only from the site itself. Crash.tsx replaces a blank page if rendering fails or an old tab asks for files that a new deployment removed. Opening the public page sends one health request, which wakes a sleeping API.
+
 The browser checks health at startup and on manual retry after failure. The picker retains the selected File until explicit submission succeeds, removal or replacement. XMLHttpRequest reports upload progress separately from parsing. React renders returned strings as plain text. CORS permits GET and POST from configured origins and does not authenticate callers.
 
 ### Interface
 
-frontend/src/main.tsx holds one in-memory session (lib/session.ts): the file, its parsed clauses, the report and the selected finding. Workspace.tsx runs the review and lays out ContractDocument.tsx and Findings.tsx. lib/redline.ts finds each quoted passage in the clause text and works out word-level changes for display. It never alters contract text or decides which edits are safe. If a passage cannot be found, the finding still appears under its clause without a highlight. Withheld wording is never shown.
+frontend/src/App.tsx holds one in-memory session (lib/session.ts): the file, its parsed clauses, the report and the selected finding. Workspace.tsx runs the review and lays out ContractDocument.tsx and Findings.tsx. lib/redline.ts finds each quoted passage in the clause text and works out word-level changes for display. It never alters contract text or decides which edits are safe. If a passage cannot be found, the finding still appears under its clause without a highlight. Withheld wording is never shown.
 
 ### Ingestion boundaries
 
@@ -23,7 +25,7 @@ frontend/src/main.tsx holds one in-memory session (lib/session.ts): the file, it
 
 services/word_text.py reads the proposed final wording: insertions and move destinations are kept, deletions and move origins are excluded. Each change is retained as a Revision on its clause. Fully removed paragraphs go to `removed` with their section. Proposed text is never described as accepted.
 
-Review flags are computed from the revisions and cannot be set by a caller. Policy evaluation must obtain its status from guardrails/verification.py. That gate returns `human_review` when the clause, an ancestor or removed text in the same branch carries revisions, even if every policy check passes. Nothing calls it until Phase 2.
+Review flags are computed from the revisions and cannot be set by a caller. Policy evaluation must obtain its status from guardrails/verification.py. That gate returns `human_review` when the clause, an ancestor or removed text in the same branch carries revisions, even if every policy check passes.
 
 Coverage is limited to body paragraph text and text boxes. Automatic counters are not synthesized. Review formatting revisions and non-body material in the original. This is structural validation, without malware scanning or full OOXML schema validation.
 

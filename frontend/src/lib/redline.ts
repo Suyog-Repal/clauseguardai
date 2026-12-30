@@ -44,7 +44,11 @@ export function diffWords(before: string, after: string): Part[] {
   }
   let i = 0, j = 0
   while (i < a.length || j < b.length) {
-    if (i < a.length && j < b.length && same(i, j)) { add('same', b[j++] ?? ''); i++ }
+    if (i < a.length && j < b.length && same(i, j)) {
+      const from = a[i++] ?? '', to = b[j++] ?? ''
+      add('same', to)
+      if (/\s$/.test(from) && !/\s$/.test(to)) add('del', ' ') // the sentence ends here now
+    }
     else if (i < a.length && (j >= b.length || best(i + 1, j) >= best(i, j + 1))) add('del', a[i++] ?? '')
     else add('ins', b[j++] ?? '')
   }

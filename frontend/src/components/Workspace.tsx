@@ -79,8 +79,8 @@ export function Workspace({ session, update, file, parsed, replace, reset }: Ses
   const [error, setError] = useState<string | null>(null)
   const active = useRef<AbortController | null>(null)
   useEffect(() => () => active.current?.abort(), [])
-  const unsaved = hasWork(session)
-  useEffect(() => { // decisions live in this tab only
+  const unsaved = !!report || hasWork(session)
+  useEffect(() => { // results and decisions live in this tab only
     if (!unsaved) return
     const warn = (e: BeforeUnloadEvent) => e.preventDefault()
     window.addEventListener('beforeunload', warn)

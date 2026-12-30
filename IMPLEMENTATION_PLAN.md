@@ -8,7 +8,12 @@
 4. **Confidence, verification and guardrails (complete, pending review)** — Evidence-based confidence, review dispositions, stronger redline and injection checks, fewer model calls, usage limits and matching results in the UI. Verified live.
 5. **Interface and redlining workspace (complete, pending review)** — New visual design, in-place redlines, finding filters, clause navigation, expandable reasoning, and redesigned loading, error and incomplete states.
 6. **Human approval and export (complete, pending review)** — Accept, edit, reject and defer with notes and undo, a decision summary, PDF and Word reports, and a revised DOCX with approved changes only.
-7. **Later phases** — Authentication, saved review history and the public landing page.
+7. **Public page and branding (complete)** — Product page at `/`, app at `/app`, real screenshots, favicon, metadata and share image.
+8. **Refinement, security and testing (complete)** — Page addresses with back and forward, crash screen, reload warning for results, security headers, export checks in WPS Writer, full regression.
+9. **Production readiness (ready, needs redeployment)** — Vercel routes, dependency check for Linux, deployment and verification steps. See Deploy and verify in the README.
+10. **Presentation (complete)** — ClauseGuard_AI_Presentation.pptx, six editable slides.
+
+Not planned for this submission: authentication, a database and saved review history.
 
 Later: measure agent accuracy on more contracts, split long clauses, and try one repair for withheld edits.
 

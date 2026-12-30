@@ -1,8 +1,14 @@
 # ClauseGuard AI
 
-Zycus Product Intern, AI PM Track B — Contract Redlining.
+Zycus Product Intern, AI PM Track B — Contract Redlining. By Suyog Repal.
 
-The goal is to compare vendor terms with a company playbook, propose precise replacements and route uncertain findings to a human reviewer.
+ClauseGuard compares a vendor contract with a company playbook, proposes precise replacement wording and sends uncertain findings to a person. Two AI agents read and draft. Fixed code checks the evidence and decides compliance. A reviewer accepts, edits, rejects or defers each change, then exports a report and a revised contract.
+
+- **Product:** https://clauseguardai-liart.vercel.app (the app is at `/app`)
+- **API:** https://clauseguardai-nuiv.onrender.com/api/v1/health
+- **Slides:** [ClauseGuard_AI_Presentation.pptx](ClauseGuard_AI_Presentation.pptx)
+
+**Try it in two minutes:** open the app, upload `backend/tests/fixtures/vendor-services-agreement.docx`, start the review, open a finding, record a decision and use Export. The first request may wait about a minute while the free API server starts.
 
 ## AI contract review
 
@@ -63,6 +69,17 @@ The Playbook page shows the organization's policies from the API, with search, c
 Playbooks are JSON files in backend/app/playbooks. Set `PLAYBOOK_DIR` to use another folder. Files are validated at startup, and an invalid playbook stops the API. Within each rule, `official` holds the organization's policy and `product_defaults` holds ClauseGuard's own severity, escalation and review settings. When changing a threshold, update its official description and the playbook version too.
 
 The policy engine has no endpoint of its own. It runs as part of a contract review.
+
+## Pages
+
+| Address | Page |
+| --- | --- |
+| `/` | Public product page |
+| `/app` | Review workspace |
+| `/app/overview` | Summary of the open contract |
+| `/app/playbook` | Policies |
+
+Moving between app pages keeps the open contract. Going to the product page or reloading does not, so the browser asks first once there are results.
 
 ## Workspace
 
@@ -163,11 +180,27 @@ The UI runs on Vercel and the API on Render. Each must know the other's address.
 | Render | `GROQ_API_KEY` | Secret. Never add it to Vercel. |
 | Render | `GROQ_MODEL` | `openai/gpt-oss-120b` (optional) |
 
+- The Vercel project's Root Directory must be `frontend`, because `frontend/vercel.json` holds the `/app` routes and security headers. The API runs from `backend` with `uvicorn app.main:app --host 0.0.0.0 --port $PORT`. Run one process.
 - `VITE_API_BASE_URL` is built into the page, so redeploy the UI after changing it.
 - `ALLOWED_ORIGINS` is another name for `CORS_ORIGINS`. If both are set, `CORS_ORIGINS` wins. Plain comma-separated URLs also work. An invalid value stops the API from starting, with the reason in the log.
 - Vercel preview deployments have their own addresses and are blocked unless you list them.
 - Free Render services sleep after 15 idle minutes and take about a minute to start. The page keeps trying for 100 seconds. It repeats only read requests, never uploads or reviews.
+- The security policy allows calls to any HTTPS address, so changing the API host needs no edit there.
 - `TRUSTED_PROXY_HOPS` is 0 by default, so visitors behind Render's proxy may share one review allowance. Check the real X-Forwarded-For chain before changing it: a value that is too high lets callers fake their address.
+
+### Deploy and verify
+
+1. Push to GitHub. Deploy the **API first**: the new page needs `/api/v1/contracts/export`.
+2. In Render, confirm that the build installed `reportlab`, then check that the log shows your Vercel address under `allowed_origins`.
+3. Check the export route. `415` means it is live. `404` means the old build is still running.
+
+   ```powershell
+   curl.exe -s -o NUL -w "%{http_code}" -X POST https://clauseguardai-nuiv.onrender.com/api/v1/contracts/export
+   ```
+4. Deploy the UI on Vercel. Open `/`, then `/app/playbook`, and reload. Both must load, and the playbook must list seven policies.
+5. Run one review of the sample contract. Accept one suggestion and download all three files.
+
+Before a demo, open the site a few minutes early to wake the API. All visitors may share one allowance of five reviews an hour, so consider raising `REVIEW_LIMIT_PER_CLIENT` on Render for that day. `REVIEW_LIMIT_PER_DAY` still protects the Groq quota.
 
 To check the connection, look for `access-control-allow-origin` in the reply:
 
@@ -184,5 +217,15 @@ A 200 without that header means the browser will block the response. The API log
 - [Architecture](ARCHITECTURE.md) describes trust boundaries and planned data flow.
 - [Roadmap](IMPLEMENTATION_PLAN.md) and [debugging log](DEBUGGING.md) track delivery and verification.
 
-No persistence or authentication is configured. Use synthetic or approved documents.
+## Known limitations
+
+- **Accuracy** has been tried on only a few English contracts, not measured on a labelled set.
+- **Input** is one DOCX. Headers, footers, notes, images and automatic numbering are not analyzed. PDF is not supported.
+- **Privacy:** contract text goes to Groq when a review starts. There is no sign-in, so use synthetic or approved documents.
+- **Nothing is saved.** A reload clears the contract, results and decisions. Reviewer names are not verified.
+- **Report authenticity:** findings come back from the browser for export, so someone could alter their own report.
+- **Revised contract:** changes are written directly, not as Word tracked changes. Exports were opened in WPS Writer, not in Microsoft Word.
+- **Capacity:** free Groq and Render tiers limit daily reviews and add a cold start. Limits are held in memory and reset on restart.
+- **Browsers:** tested in Edge only.
+- ClauseGuard does not give legal advice or approval.
 
