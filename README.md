@@ -4,9 +4,20 @@ Zycus Product Intern, AI PM Track B — Contract Redlining.
 
 The goal is to compare vendor terms with a company playbook, propose precise replacements and route uncertain findings to a human reviewer.
 
+## Playbook and policy engine
+
+The Playbook page shows the organization's policies from the API, with search, category filters and rule details. It is read-only.
+
+- `GET /api/v1/playbooks` lists playbooks with ID, version, rule count and categories.
+- `GET /api/v1/playbooks/{playbook_id}` returns every rule. An unknown ID returns 404 with `playbook_not_found`.
+
+Playbooks are JSON files in backend/app/playbooks. Set `PLAYBOOK_DIR` to use another folder. Files are validated at startup, and an invalid playbook stops the API. Within each rule, `official` holds the organization's policy and `product_defaults` holds ClauseGuard's own severity, escalation and review settings. When changing a threshold, update its official description and the playbook version too.
+
+The policy engine is internal and has no endpoint. It needs structured facts that the AI step will supply in Phase 3, so uploading a contract does not evaluate it yet.
+
 ## Phase 1
 
-Choose or drop one DOCX in New Review. Selection stays local until you click **Upload and parse**. The preview shows the document name, size, clause count, warnings, outline and source references. Select any clause to highlight it. Replace document opens the file picker. Start over clears the current preview. Overview and Playbook remain empty. No Groq key is needed.
+Choose or drop one DOCX in New Review. Selection stays local until you click **Upload and parse**. The preview shows the document name, size, clause count, warnings, outline and source references. Select any clause to highlight it. Replace document opens the file picker. Start over clears the current preview. Overview remains empty. No Groq key is needed.
 
 ### Tracked changes
 
@@ -28,7 +39,7 @@ Check the preview against the original. Automatic list labels, visual table layo
 
 ## Local setup
 
-Use two PowerShell terminals at the repository root. Tested with Python 3.15 and Node 26. Copy the example files once if you want local overrides.
+Use two PowerShell terminals at the repository root. Requires Python 3.12 or later. Tested with Python 3.15 and Node 26. Copy the example files once if you want local overrides.
 
 ### API
 
@@ -59,7 +70,7 @@ Open http://localhost:5173 and look for “API connected”. The build runs stri
 ## Structure
 
 - frontend/src contains the React shell, Tailwind styles, local shadcn/ui components, file selection rules and API client.
-- backend/app contains FastAPI, typed settings, upload handling, DOCX checks and deterministic extraction. Tests live in backend/tests.
+- backend/app contains FastAPI, typed settings, upload handling, DOCX checks, deterministic extraction, playbooks and the policy engine. Tests live in backend/tests.
 - [Architecture](ARCHITECTURE.md) describes trust boundaries and planned data flow.
 - [Roadmap](IMPLEMENTATION_PLAN.md) and [debugging log](DEBUGGING.md) track delivery and verification.
 

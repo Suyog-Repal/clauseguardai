@@ -1,5 +1,9 @@
+from pathlib import Path
+
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from app.tools.playbook import DEFAULT_DIR
 
 
 class Settings(BaseSettings):
@@ -7,6 +11,7 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
     groq_api_key: SecretStr | None = None
     max_upload_mb: int = Field(default=10, ge=1, le=50)
+    playbook_dir: Path = DEFAULT_DIR
     groq_model: str = "openai/gpt-oss-120b"
 
     @field_validator("groq_api_key", mode="before")

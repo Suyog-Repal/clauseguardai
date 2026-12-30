@@ -55,3 +55,17 @@ Groq shut down llama-3.3-70b-versatile on 16 August 2026. The default is now ope
 ### Verification
 
 All 64 backend tests, ESLint, strict TypeScript and the production build passed. A temporary headless Edge session on separate ports checked the 30-to-60 revision, the not-accepted label, revision details, removed text, outline selection, replacement with a clean document, start over and damaged file rejection. No horizontal overflow at 1280 and 375 pixels. The first run stopped on a console 404 for /favicon.ico, which the app does not provide. The check now ignores that request only.
+
+## Phase 2
+
+### A selective quotation could turn uncapped liability into a compliant cap
+
+A probe supplied “fees paid in the prior 3 months” as evidence of a three-month cap. The full sentence said liability “shall not be limited to” those fees. The quote was genuine and stated the right number, so PB-001 returned COMPLIANT. The missing party facts still sent it to human review, but a caller that supplied them could have reached verified. Fee-based caps now need review when the cited clause also contains uncapped wording. Stock phrases such as “including without limitation” are excluded, and both cases have regression tests.
+
+### Liability direction in the reference material
+
+The supplied notes call 12 months a minimum in one place, while the playbook says the cap must not exceed 12 months. The rule follows the playbook. A test fixes 3 and 12 months as compliant and 13 as a violation.
+
+### Verification
+
+All 147 backend tests, ESLint, strict TypeScript and the production build passed. Live API calls returned the playbook list and the 404 response. Headless Edge covered playbook search, filters, details, loading, error with retry and empty states, plus the Phase 1.1 upload flow. No horizontal overflow at 1280 and 375 pixels. The engine was also run on the supplied sample contract with hand-written facts. That checks the rules, not AI extraction. Evaluating 3,000 synthetic clauses took under four seconds.

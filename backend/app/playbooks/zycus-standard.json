@@ -1,0 +1,294 @@
+{
+  "schema_version": 1,
+  "id": "zycus-standard",
+  "name": "Zycus Standard Contract Playbook",
+  "version": "1.0.0",
+  "organization": "Zycus",
+  "description": "Standard positions for reviewing counterparty-proposed procurement contracts.",
+  "rules": [
+    {
+      "id": "PB-001",
+      "title": "Liability cap",
+      "category": "liability",
+      "evaluation_type": "numeric",
+      "official": {
+        "description": "Liability cap must not exceed 12 months of fees paid under the agreement.",
+        "rationale": "Uncapped or excessive liability exposure is a standard deal-breaker for procurement contracts.",
+        "escalation_required": false
+      },
+      "applies_when": null,
+      "conditions": [
+        {
+          "type": "numeric",
+          "id": "cap-maximum",
+          "fact": "liability_cap",
+          "label": "Liability cap",
+          "operator": "lte",
+          "value": 12,
+          "unit": "months_of_fees"
+        }
+      ],
+      "product_defaults": {
+        "severity": "high",
+        "escalate_violations": true,
+        "min_extraction_confidence": 0.8,
+        "guidance": "Escalate caps above the maximum. Ask a reviewer to assess who the cap and any damages exclusions protect.",
+        "review_checks": [
+          {
+            "id": "cap-protection",
+            "fact": "liability_cap_protects",
+            "label": "Who the cap protects",
+            "clear_values": [
+              "organization",
+              "each_party"
+            ],
+            "flag_values": [
+              "counterparty"
+            ],
+            "message": "The cap protects only the counterparty. The official maximum does not address this."
+          },
+          {
+            "id": "excluded-damages",
+            "fact": "damages_exclusion_protects",
+            "label": "Who damages exclusions protect",
+            "clear_values": [
+              "organization",
+              "each_party",
+              "none"
+            ],
+            "flag_values": [
+              "counterparty"
+            ],
+            "message": "Damages exclusions protect only the counterparty. The official maximum does not address this."
+          }
+        ]
+      }
+    },
+    {
+      "id": "PB-002",
+      "title": "Termination for convenience",
+      "category": "termination",
+      "evaluation_type": "compound",
+      "official": {
+        "description": "Termination for convenience requires at least 30 days' written notice.",
+        "rationale": "Shorter notice periods don't give enough time to transition critical procurement workflows.",
+        "escalation_required": false
+      },
+      "applies_when": {
+        "type": "boolean",
+        "id": "applies",
+        "fact": "permits_termination_for_convenience",
+        "label": "Agreement permits termination for convenience",
+        "expected": true
+      },
+      "conditions": [
+        {
+          "type": "numeric",
+          "id": "notice-minimum",
+          "fact": "termination_notice",
+          "label": "Termination notice",
+          "operator": "gte",
+          "value": 30,
+          "unit": "days"
+        },
+        {
+          "type": "boolean",
+          "id": "notice-written",
+          "fact": "termination_notice_written",
+          "label": "Notice must be in writing",
+          "expected": true
+        }
+      ],
+      "product_defaults": {
+        "severity": "medium",
+        "escalate_violations": false,
+        "min_extraction_confidence": 0.8,
+        "guidance": "A clear violation can proceed to suggested wording. Escalate when the notice period or form is unclear.",
+        "review_checks": []
+      }
+    },
+    {
+      "id": "PB-003",
+      "title": "Auto-renewal",
+      "category": "auto_renewal",
+      "evaluation_type": "compound",
+      "official": {
+        "description": "Auto-renewal terms must include a notice period of at least 30 days before renewal, and must be cancellable without penalty.",
+        "rationale": "Silent auto-renewals with penalties trap the company into unwanted terms.",
+        "escalation_required": false
+      },
+      "applies_when": {
+        "type": "boolean",
+        "id": "applies",
+        "fact": "auto_renews",
+        "label": "Agreement renews automatically",
+        "expected": true
+      },
+      "conditions": [
+        {
+          "type": "numeric",
+          "id": "renewal-notice",
+          "fact": "renewal_notice",
+          "label": "Notice before renewal",
+          "operator": "gte",
+          "value": 30,
+          "unit": "days"
+        },
+        {
+          "type": "boolean",
+          "id": "penalty-free",
+          "fact": "renewal_cancellable_without_penalty",
+          "label": "Cancellable without penalty",
+          "expected": true
+        }
+      ],
+      "product_defaults": {
+        "severity": "medium",
+        "escalate_violations": false,
+        "min_extraction_confidence": 0.8,
+        "guidance": "A clear violation can proceed to suggested wording. Escalate when cancellation penalties are not addressed.",
+        "review_checks": []
+      }
+    },
+    {
+      "id": "PB-004",
+      "title": "Data ownership",
+      "category": "data_ownership",
+      "evaluation_type": "semantic",
+      "official": {
+        "description": "All data processed under the agreement remains the property of Zycus (or its customer, where applicable).",
+        "rationale": "Ambiguous data ownership clauses create downstream compliance and IP risk.",
+        "escalation_required": false
+      },
+      "applies_when": null,
+      "conditions": [
+        {
+          "type": "semantic",
+          "id": "data-owner",
+          "fact": "data_owner",
+          "label": "Owner of processed data",
+          "accepted": [
+            "organization",
+            "organization_customer"
+          ],
+          "rejected": [
+            "counterparty"
+          ]
+        }
+      ],
+      "product_defaults": {
+        "severity": "high",
+        "escalate_violations": true,
+        "min_extraction_confidence": 0.8,
+        "guidance": "Escalate counterparty ownership, shared ownership and broad data-use rights.",
+        "review_checks": [
+          {
+            "id": "data-use",
+            "fact": "counterparty_data_use",
+            "label": "Counterparty use of data",
+            "clear_values": [
+              "none",
+              "service_delivery_only"
+            ],
+            "flag_values": [
+              "product_improvement",
+              "unrestricted"
+            ],
+            "message": "The counterparty may use data beyond delivering the services."
+          }
+        ]
+      }
+    },
+    {
+      "id": "PB-005",
+      "title": "Indemnification",
+      "category": "indemnification",
+      "evaluation_type": "semantic",
+      "official": {
+        "description": "Indemnification must be mutual, not one-sided.",
+        "rationale": "One-sided indemnification unfairly shifts risk onto Zycus.",
+        "escalation_required": false
+      },
+      "applies_when": null,
+      "conditions": [
+        {
+          "type": "mutual_obligation",
+          "id": "mutual-indemnity",
+          "obligation": "indemnify",
+          "label": "Indemnification by each party"
+        }
+      ],
+      "product_defaults": {
+        "severity": "high",
+        "escalate_violations": true,
+        "min_extraction_confidence": 0.8,
+        "guidance": "Escalate one-sided indemnities. Silence about one party is insufficient evidence and also needs review.",
+        "review_checks": []
+      }
+    },
+    {
+      "id": "PB-006",
+      "title": "Payment terms",
+      "category": "payment",
+      "evaluation_type": "numeric",
+      "official": {
+        "description": "Payment terms should be Net 30 or longer; anything shorter needs escalation.",
+        "rationale": "Shorter payment cycles create working-capital strain and are non-standard.",
+        "escalation_required": true
+      },
+      "applies_when": null,
+      "conditions": [
+        {
+          "type": "numeric",
+          "id": "payment-minimum",
+          "fact": "payment_term",
+          "label": "Payment term",
+          "operator": "gte",
+          "value": 30,
+          "unit": "days"
+        }
+      ],
+      "product_defaults": {
+        "severity": "medium",
+        "escalate_violations": true,
+        "min_extraction_confidence": 0.8,
+        "guidance": "The official policy requires escalation of any shorter term.",
+        "review_checks": []
+      }
+    },
+    {
+      "id": "PB-007",
+      "title": "Governing law and jurisdiction",
+      "category": "jurisdiction",
+      "evaluation_type": "semantic",
+      "official": {
+        "description": "Governing law/jurisdiction should be a mutually neutral or Zycus-favorable jurisdiction, not automatically the counterparty's home jurisdiction.",
+        "rationale": "Unfavorable jurisdiction increases legal cost and risk if disputes arise.",
+        "escalation_required": false
+      },
+      "applies_when": null,
+      "conditions": [
+        {
+          "type": "semantic",
+          "id": "forum",
+          "fact": "governing_jurisdiction",
+          "label": "Governing jurisdiction",
+          "accepted": [
+            "neutral",
+            "organization_favorable"
+          ],
+          "rejected": [
+            "counterparty_home"
+          ]
+        }
+      ],
+      "product_defaults": {
+        "severity": "medium",
+        "escalate_violations": true,
+        "min_extraction_confidence": 0.8,
+        "guidance": "Escalate counterparty home jurisdictions and any jurisdiction whose neutrality is not established.",
+        "review_checks": []
+      }
+    }
+  ]
+}

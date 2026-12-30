@@ -13,7 +13,9 @@ from starlette.exceptions import HTTPException
 
 from app.config import Settings
 from app.contracts import multipart_schema, parse_upload
+from app.playbooks_api import PlaybookNotFound, playbook_router
 from app.schemas.contract import ParseError, ParseResult
+from app.tools.playbook import PlaybookStore
 
 logger = logging.getLogger("clauseguard")
 logger.setLevel(logging.INFO)
@@ -31,6 +33,11 @@ def error(status: int, code: str, headers: dict[str, str] | None = None) -> JSON
 
 def create_app(settings: Settings) -> FastAPI:
     api = FastAPI(title="ClauseGuard AI")
+    api.include_router(playbook_router(PlaybookStore.load(settings.playbook_dir)))
+
+    @api.exception_handler(PlaybookNotFound)
+    async def missing_playbook(_: Request, exc: PlaybookNotFound) -> JSONResponse:
+        return error(404, "playbook_not_found")
 
     @api.exception_handler(ParseError)
     async def parse_error(_: Request, exc: ParseError) -> JSONResponse:

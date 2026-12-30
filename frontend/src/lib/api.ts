@@ -1,4 +1,4 @@
-const base = (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\/+$/, '')
+export const base = (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\/+$/, '')
 
 export interface Revision {
   kind: 'insertion' | 'deletion' | 'move_to' | 'move_from' | 'paragraph_inserted' | 'paragraph_joined'

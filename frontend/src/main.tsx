@@ -4,6 +4,7 @@ import { BookOpen, ChevronRight, FilePlus2, LayoutGrid, PanelLeft, ShieldCheck, 
 import { Button } from './components/ui/button'
 import { ApiStatus, EmptyState } from './components/States'
 import { DocumentPicker } from './components/DocumentPicker'
+import { Playbook } from './components/Playbook'
 import '@fontsource-variable/inter'
 import './styles.css'
 
@@ -51,7 +52,7 @@ function App() {
       </header>
       {open && <div className="bg-[#0d1d38] md:hidden">{nav(false)}</div>}
       <div className="flex justify-end px-4 pt-3 text-xs font-medium text-slate-600 md:absolute md:top-0 md:right-8 md:h-18 md:items-center md:pt-0"><ApiStatus /></div>
-      <main className={'mx-auto px-4 py-6 sm:px-8 ' + (preview && page === 'New Review' ? 'max-w-7xl' : 'max-w-4xl lg:py-14')}>
+      <main className={'mx-auto px-4 py-6 sm:px-8 ' + (preview && page === 'New Review' ? 'max-w-7xl' : page === 'Playbook' ? 'max-w-5xl' : 'max-w-4xl lg:py-14')}>
         <h1 className="mb-2 text-3xl font-semibold tracking-tight">{page === 'New Review' ? (preview ? 'Contract preview' : 'New contract review') : page}</h1>
         <div hidden={page !== 'New Review'}>
           {!preview && <p className="mb-7 text-slate-600">Choose a vendor contract to prepare for review against your company playbook.</p>}
@@ -64,9 +65,8 @@ function App() {
               </li>)}
           </ol></>}
         </div>
-        {page !== 'New Review' && <EmptyState>{page === 'Overview'
-          ? 'No review reports are available. Contract analysis is still in development.'
-          : 'Playbook rules and policy comparison are still in development.'}</EmptyState>}
+        {page === 'Overview' && <EmptyState>No review reports are available. Contract analysis is still in development.</EmptyState>}
+        {page === 'Playbook' && <><p className="mb-5 text-slate-600">Policies used to assess vendor contracts.</p><Playbook /></>}
       </main>
     </div>
   </div>

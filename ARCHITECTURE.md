@@ -25,7 +25,31 @@ Coverage is limited to body paragraph text and text boxes. Automatic counters ar
 
 Settings load from the backend working directory and process environment. Request logs include a route template and status. Errors use a stable error.code envelope and omit exception details. No secrets belong in the public build.
 
-## Review workflow (step 1 implemented)
+## Playbook and policy evaluation
+
+tools/playbook.py loads versioned JSON playbooks and retrieves rules by exact ID or category. Unmatched lookups are returned explicitly. schemas/facts.py defines what the Clause Understanding step must supply: facts with typed values and units, party obligations, gaps, confidence and quoted evidence. tools/policy_engine.py turns those facts into results. It never calls a model.
+
+`evaluate_contract(contract, facts, playbook)` is the entry point for Phase 3. Facts are claims, so guardrails/evidence.py checks each one first. Quotes must match the parsed clause, source references must belong to it, and a numeric quote must state the same amount and unit. A claim that fails cannot produce COMPLIANT or VIOLATION.
+
+| Status | Meaning |
+| --- | --- |
+| COMPLIANT | Every condition is met by validated facts. |
+| VIOLATION | At least one condition is clearly not met. |
+| NEEDS_REVIEW | Facts are missing, ambiguous, conflicting, imprecise or unsupported. |
+| NOT_APPLICABLE | Validated wording shows the policy is not triggered. |
+| NOT_EVALUATED | No clause was matched, or the clause ID is unknown. |
+
+Status, `severity`, `extraction_confidence`, `evidence_status` and human review are separate fields. guardrails/verification.py decides `verification`. Tracked changes, a revised parent or related removed text always require a person, even for a compliant clause. Each escalation reason names its basis: official, product or guardrail.
+
+- PB-001 is a maximum, as the official text states. A three-month cap is compliant. Who the cap and damages exclusions protect is a product review check that never changes the status.
+- PB-002 checks both the 30 days and that notice is written.
+- One month may be shorter than 30 days, so it needs review. Business days and mixed units use conservative ranges.
+- PB-005 is a violation only when one party's obligation is stated and the other's is expressly denied. Silence needs review.
+- Clear PB-002 and PB-003 violations are not escalated by default, so they can proceed to suggested wording. This is a product setting.
+
+Quotes prove that wording exists, not that it was classified correctly. Semantic accuracy depends on the Phase 3 agent and its confidence. Conditions split across clauses are assessed per clause and usually need review.
+
+## Review workflow (steps 1, 3 and 4 implemented)
 
 A Python service will call explicit typed steps in order. Pydantic models in app/schemas will validate each boundary. Each step should be testable with fixtures and injected model responses.
 
@@ -34,7 +58,7 @@ A Python service will call explicit typed steps in order. Pydantic models in app
 | 1. Ingest | services | Validate DOCX package and size limits before python-docx extraction. Assign source IDs and retain original text and locations. |
 | 2. Understand | agents | Send delimited clause data to Groq and parse category, terms and ambiguities. |
 | 3. Retrieve | tools | Map category to versioned playbook rules with IDs. Return an explicit missing-rule result. |
-| 4. Evaluate | tools | Compare normalized facts against rule thresholds. Return pass, deviation or unknown with reasons. |
+| 4. Evaluate | tools | Compare normalized facts against rule thresholds. Return a status with reasons. |
 | 5. Redline | agents | Use source text, policy and evaluation to propose specific replacement wording and rationale for deviations. |
 | 6. Validate | guardrails | Check source quotations, rule references, replacement completeness and consistency with deterministic constraints. |
 | 7. Escalate | guardrails | Require human review for missing evidence, unclear terms, conflicting rules, invalid outputs or low confidence. Suppress unverified replacements. |
