@@ -12,6 +12,8 @@ from starlette.responses import Response
 from starlette.exceptions import HTTPException
 
 from app.config import Settings
+from app.contracts import multipart_schema, parse_upload
+from app.schemas.contract import ParseError, ParseResult
 
 logger = logging.getLogger("clauseguard")
 logger.setLevel(logging.INFO)
@@ -29,6 +31,15 @@ def error(status: int, code: str, headers: dict[str, str] | None = None) -> JSON
 
 def create_app(settings: Settings) -> FastAPI:
     api = FastAPI(title="ClauseGuard AI")
+
+    @api.exception_handler(ParseError)
+    async def parse_error(_: Request, exc: ParseError) -> JSONResponse:
+        return error(exc.status, exc.code, {"Cache-Control": "no-store"})
+
+    @api.post("/api/v1/contracts/parse", openapi_extra=multipart_schema)
+    async def parse_contract(request: Request, response: Response) -> ParseResult:
+        response.headers["Cache-Control"] = "no-store"
+        return await parse_upload(request, settings.max_upload_mb * 1024**2)
 
     @api.exception_handler(HTTPException)
     async def http_error(_: Request, exc: HTTPException) -> JSONResponse:
@@ -52,7 +63,7 @@ def create_app(settings: Settings) -> FastAPI:
         return response
 
     api.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins,
-                       allow_methods=["GET"])
+                       allow_methods=["GET", "POST"])
 
     @api.get("/api/v1/health")
     async def health() -> Health:

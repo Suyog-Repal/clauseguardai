@@ -18,6 +18,7 @@ function App() {
   const [page, setPage] = useState<Page>('New Review')
   const [collapsed, setCollapsed] = useState(false)
   const [open, setOpen] = useState(false)
+  const [preview, setPreview] = useState(false)
   const nav = (compact: boolean) => <nav aria-label="Workspace" className="space-y-1 px-3 py-5">
     {(Object.keys(pages) as Page[]).map(name => {
       const Icon = pages[name]
@@ -50,18 +51,18 @@ function App() {
       </header>
       {open && <div className="bg-[#0d1d38] md:hidden">{nav(false)}</div>}
       <div className="flex justify-end px-4 pt-3 text-xs font-medium text-slate-600 md:absolute md:top-0 md:right-8 md:h-18 md:items-center md:pt-0"><ApiStatus /></div>
-      <main className="mx-auto max-w-4xl px-4 py-6 sm:px-10 lg:py-14">
-        <h1 className="mb-2 text-3xl font-semibold tracking-tight">{page === 'New Review' ? 'New contract review' : page}</h1>
+      <main className={'mx-auto px-4 py-6 sm:px-8 ' + (preview && page === 'New Review' ? 'max-w-7xl' : 'max-w-4xl lg:py-14')}>
+        <h1 className="mb-2 text-3xl font-semibold tracking-tight">{page === 'New Review' ? (preview ? 'Contract preview' : 'New contract review') : page}</h1>
         <div hidden={page !== 'New Review'}>
-          <p className="mb-7 text-slate-600">Choose a vendor contract to prepare for review against your company playbook.</p>
-          <DocumentPicker />
-          <h2 className="mt-9 mb-4 text-sm font-semibold">Planned review workflow</h2>
+          {!preview && <p className="mb-7 text-slate-600">Choose a vendor contract to prepare for review against your company playbook.</p>}
+          <DocumentPicker onPreview={setPreview} />
+          {!preview && <><h2 className="mt-9 mb-4 text-sm font-semibold">Planned review workflow</h2>
           <ol className="grid gap-4 sm:grid-cols-3">
             {['Compare clauses to policy', 'Draft replacement language', 'Flag uncertain findings'].map((label, i) =>
               <li key={label} className="flex items-start gap-2 text-sm text-slate-600">
                 <span className="rounded bg-slate-200 px-1.5 py-0.5 text-xs font-semibold text-slate-700">{i+1}</span>{label}
               </li>)}
-          </ol>
+          </ol></>}
         </div>
         {page !== 'New Review' && <EmptyState>{page === 'Overview'
           ? 'No review reports are available. Contract analysis is still in development.'

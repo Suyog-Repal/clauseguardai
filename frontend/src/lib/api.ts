@@ -1,5 +1,55 @@
 const base = (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\/+$/, '')
 
+export interface ParsedContract {
+  metadata: { filename: string; size_bytes: number; clause_count: number }
+  clauses: Array<{
+    id: string
+    kind: 'heading' | 'numbered' | 'table' | 'unclassified'
+    level: number
+    text: string
+    sources: string[]
+  }>
+  warnings: Array<{ code: string; message: string; clause_id: string | null }>
+}
+
+const errors: Record<string, string> = {
+  invalid_docx: 'This document is damaged or is not a DOCX. Save a new copy in Word.',
+  empty_document: 'No readable body text found. Choose a document with selectable text.',
+  unsupported_file: 'Choose a standard Word document (.docx).',
+  unsafe_archive: 'This document contains unsupported or unsafe package contents.',
+  archive_limit: 'The expanded document is too large or complex. Try a smaller document.',
+  file_too_large: 'This file exceeds the server upload limit.',
+}
+
+export function parseContract(file: File, signal: AbortSignal,
+  progress: (percent: number) => void): Promise<ParsedContract> {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest()
+    const form = new FormData()
+    form.append('file', file)
+    request.open('POST', base + '/api/v1/contracts/parse')
+    request.responseType = 'json'
+    request.timeout = 60000
+    signal.addEventListener('abort', () => request.abort(), { once: true })
+    request.upload.onprogress = event => {
+      if (event.lengthComputable) progress(Math.floor(event.loaded / event.total * 100))
+    }
+    request.upload.onload = () => progress(100)
+    request.onload = () => {
+      const data = request.response
+      if (request.status === 200 && data?.metadata && data.clauses?.length && Array.isArray(data.warnings)) {
+        resolve(data)
+      } else {
+        reject(new Error(errors[data?.error?.code] ?? 'Unable to parse this document. Please try again.'))
+      }
+    }
+    request.onerror = () => reject(new Error('Cannot reach the API. Check your connection and retry.'))
+    request.ontimeout = () => reject(new Error('Parsing timed out. Try again or choose a smaller file.'))
+    request.onabort = () => reject(new Error('Cancelled'))
+    request.send(form)
+  })
+}
+
 export async function checkHealth(signal: AbortSignal): Promise<void> {
   const response = await fetch(base + '/api/v1/health', { signal, cache: 'no-store' })
   const data: unknown = response.ok ? await response.json() : null

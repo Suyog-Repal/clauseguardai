@@ -4,9 +4,23 @@ Zycus Product Intern, AI PM Track B — Contract Redlining.
 
 The goal is to compare vendor terms with a company playbook, propose precise replacements and route uncertain findings to a human reviewer.
 
-## Phase 0
+## Phase 1
 
-The React shell checks FastAPI availability and lets you select one nonempty .docx by filename or drag and drop. Selection is local and temporary. The UI does not read document contents, submit files or run reviews. Overview and Playbook show empty states. No Groq key is needed.
+Choose or drop one DOCX in New Review. Selection stays local until you click **Upload and parse**. The preview shows the document name, size, clause count, warnings, outline and source references. Select any clause to highlight it. Replace document opens the file picker. Start over clears the current preview. Overview and Playbook remain empty. No Groq key is needed.
+
+### Parsing API
+
+Send one multipart field named `file` to `POST /api/v1/contracts/parse`. For example, from a terminal with the API running, use a synthetic document.
+
+```powershell
+curl.exe -F "file=@agreement.docx" http://127.0.0.1:8000/api/v1/contracts/parse
+```
+
+The JSON response contains metadata, clauses and warnings. Each clause has an ID, kind, level, text and ordered source references. The count includes headings, unclassified blocks and table cell paragraphs. IDs are local to one document. Responses are marked no-store. The application processes files in memory and logs route templates and statuses only. No model is called.
+
+Set `MAX_UPLOAD_MB` in backend/.env (default 10, range 1–50, units of 1,048,576 bytes). Restart the backend after changes. Independent expansion and complexity limits still apply. Errors return error.code with 400 for malformed forms, 413 for upload size, 415 for unsupported media and 422 for invalid, unsafe, empty or overly complex documents.
+
+Check the preview against the original. Automatic list labels, visual table layout, images, notes and page furniture are outside the extraction scope. Tracked revisions may show both versions together. This is a text preview, with no legal or AI findings.
 
 ## Local setup
 
@@ -41,9 +55,9 @@ Open http://localhost:5173 and look for “API connected”. The build runs stri
 ## Structure
 
 - frontend/src contains the React shell, Tailwind styles, local shadcn/ui components, file selection rules and API client.
-- backend/app contains FastAPI, typed settings and package boundaries for the planned workflow. Tests live in backend/tests.
+- backend/app contains FastAPI, typed settings, upload handling, DOCX checks and deterministic extraction. Tests live in backend/tests.
 - [Architecture](ARCHITECTURE.md) describes trust boundaries and planned data flow.
 - [Roadmap](IMPLEMENTATION_PLAN.md) and [debugging log](DEBUGGING.md) track delivery and verification.
 
-No persistence, authentication or deployment is configured. Use only as a local development scaffold.
+No persistence, authentication or deployment is configured. Use locally with synthetic or approved documents.
 

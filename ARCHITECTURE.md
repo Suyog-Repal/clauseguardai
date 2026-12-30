@@ -2,13 +2,22 @@
 
 ## Running today
 
-React → centralized fetch client → GET /api/v1/health → typed FastAPI response.
+React → centralized API client → FastAPI → in-memory package checks → python-docx extraction → typed preview.
 
-The browser checks health at startup and on manual retry after failure. The file picker uses metadata for UX only. It keeps a File reference in component state until replacement, removal or page teardown. The API accepts no document uploads. CORS permits configured browser origins and does not authenticate callers.
+The browser checks health at startup and on manual retry after failure. The picker retains the selected File until explicit submission succeeds, removal or replacement. XMLHttpRequest reports upload progress separately from parsing. React renders returned strings as plain text. CORS permits GET and POST from configured origins and does not authenticate callers.
+
+### Ingestion boundaries
+
+1. app/contracts.py caps the multipart stream at the configured limit plus 64 KiB of envelope space, sets the parser spool threshold to that cap and checks exact file size. A worker thread handles synchronous parsing. The upload is closed on completion.
+2. guardrails/docx.py checks ZIP paths, entry types, encryption, duplicates, CRCs, main content type and package relationship. Limits are 512 entries, 12 MiB per part, 40 MiB expanded and 200× compression per part. Only selected XML parts are parsed. DTDs are rejected and external entities and network loading are disabled. No relationship targets are fetched.
+3. services/extraction.py traverses the main body using python-docx WordprocessingML elements. Physical table cells prevent duplicate text from merged cells. P2 means body paragraph two. T1.R2.C1.P1 means the first paragraph of table one, row two, cell one. B denotes other wrapper elements. IDs derive from the first source and are stable for repeated parses of unchanged structure.
+4. Word heading styles, literal markers and list metadata identify boundaries. Adjacent unmarked paragraphs can continue the preceding heading or numbered item. Other text remains unclassified. Ambiguity generates a warning with the first affected ID. Explicit line breaks, tabs and visible hyperlink text are retained. Each table paragraph is separately navigable. Body complexity is capped at 150,000 XML elements, 5,000 blocks and one million extracted characters.
+
+Coverage is limited to body paragraph text. Automatic counters are not synthesized. Review revisions and non-body material in the original. This is structural validation, without malware scanning or full OOXML schema validation.
 
 Settings load from the backend working directory and process environment. Request logs include a route template and status. Errors use a stable error.code envelope and omit exception details. No secrets belong in the public build.
 
-## Planned review workflow
+## Review workflow (step 1 implemented)
 
 A Python service will call explicit typed steps in order. Pydantic models in app/schemas will validate each boundary. Each step should be testable with fixtures and injected model responses.
 

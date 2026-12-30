@@ -1,3 +1,7 @@
+export function fileSize(bytes: number) {
+  return bytes >= 1048576 ? (bytes / 1048576).toFixed(2) + ' MB' : Math.ceil(bytes / 1024) + ' KB'
+}
+
 export function selectionError(files: FileList): string | null {
   if (files.length !== 1) return 'Choose one document at a time.'
   const file = files.item(0)

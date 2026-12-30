@@ -15,3 +15,19 @@ ESLint and TypeScript passed but Vite stopped during module resolution. The inst
 ### Integration verification
 
 Served the production build on localhost port 5173 and Uvicorn on 127.0.0.1 port 8000. A temporary Playwright Core session in headless Edge confirmed the connected state, sidebar toggle, mobile navigation, file extension rejection, local file selection and removal. No horizontal overflow was detected at 375 and 1280 pixels. Blocking health on reload showed Retry. Restoring the endpoint and retrying returned to connected. Network observations showed no document submission. This was a manual smoke run with synthetic file metadata, not a DOCX parser test.
+
+## Phase 1
+
+### Formatting tab stops changed contract wording
+
+The link-label fixture produced an extra leading tab before “See”. Both Word paragraph settings and actual text runs use w:tab. The extractor now accepts special characters only directly inside w:r. The regression test checks the exact string including the single typed tab and visible hyperlink label.
+
+### Preview build and smoke test
+
+A missing closing brace in the conditional workflow JSX failed ESLint and TypeScript. A concurrent Edge run opened the old Phase 0 build and timed out looking for Upload and parse. Closed the expression and rebuilt before testing. A separate shell invocation received an undefined smoke script while orchestration was still running. Reran the browser check with the resolved script after a successful build.
+
+### Upload handling and final verification
+
+The default multipart spool threshold was 1 MiB, below our upload limit. The route bounds the incoming stream and sets the per-request spool threshold to the same envelope budget. A test uploads a DOCX larger than 1 MiB under a 2 MiB limit and fails if the temporary file rolls over to disk.
+
+All 23 backend tests passed. ESLint, strict TypeScript and Vite production build passed. A temporary headless Edge session against local Uvicorn verified a damaged file rejection, successful eight-entry DOCX preview, table text selection and highlighting, replacement, start over and disabled AI review. The preview had no horizontal page overflow at 1280 and 375 pixels. The fixture was generated in memory with python-docx.

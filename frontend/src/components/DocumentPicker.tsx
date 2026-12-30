@@ -2,33 +2,75 @@ import { useRef, useState } from 'react'
 import { FileText, FolderOpen, LockKeyhole, Trash2, Upload } from 'lucide-react'
 import { Button } from './ui/button'
 import { ErrorState } from './States'
-import { selectionError } from '../lib/files'
+import { fileSize, selectionError } from '../lib/files'
+import { parseContract, type ParsedContract } from '../lib/api'
+import { Preview } from './Preview'
 
-export function DocumentPicker() {
+export function DocumentPicker({ onPreview }: { onPreview: (active: boolean) => void }) {
   const input = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
+  const [result, setResult] = useState<ParsedContract | null>(null)
+  const [progress, setProgress] = useState<number | null>(null)
+  const active = useRef<AbortController | null>(null)
+
+  function reset(next: File | null = null) {
+    active.current?.abort()
+    active.current = null
+    setFile(next)
+    setResult(null)
+    setError(null)
+    setProgress(null)
+    onPreview(false)
+  }
+
+  async function submit(document: File) {
+    const controller = new AbortController()
+    active.current = controller
+    setProgress(0)
+    setError(null)
+    try {
+      const parsed = await parseContract(document, controller.signal, setProgress)
+      if (!controller.signal.aborted) {
+        setResult(parsed)
+        setFile(null)
+        onPreview(true)
+      }
+    } catch (err) {
+      if (!controller.signal.aborted) setError(err instanceof Error ? err.message : 'Upload failed.')
+    } finally {
+      if (active.current === controller) {
+        active.current = null
+        setProgress(null)
+      }
+    }
+  }
 
   function select(files: FileList) {
     const message = selectionError(files)
-    setError(message)
-    setFile(message ? null : files.item(0))
+    if (message) {
+      if (!result) setFile(null)
+      setError(message)
+    } else reset(files.item(0))
   }
 
-  return <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-    <div className="flex items-center justify-between gap-3 p-5 sm:px-7">
-      <h2 className="font-semibold">Contract document</h2>
-      <span className="rounded border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600">DOCX only</span>
-    </div>
+  return <>
     <input hidden type="file" accept=".docx" ref={input} aria-label="Contract document"
       onChange={e => {
         if (e.target.files?.length) select(e.target.files)
         e.target.value = ''
       }} />
+    {error && <div className="my-3"><ErrorState>{error}</ErrorState></div>}
+    {result ? <Preview result={result} replace={() => input.current?.click()} reset={() => reset()} /> :
+    <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    <div className="flex items-center justify-between gap-3 p-5 sm:px-7">
+      <h2 className="font-semibold">Contract document</h2>
+      <span className="rounded border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600">DOCX only</span>
+    </div>
     <div onDragOver={e => { e.preventDefault(); setDragging(true) }}
       onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragging(false) }}
-      onDrop={e => { e.preventDefault(); setDragging(false); select(e.dataTransfer.files) }}
+      onDrop={e => { e.preventDefault(); setDragging(false); if (progress === null) select(e.dataTransfer.files) }}
       className={'mx-5 mb-6 flex min-h-72 flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed p-5 text-center sm:mx-7 ' +
         (dragging ? 'border-blue-600 bg-blue-50' : 'border-[#c4d2e8] bg-[#f8faff]')}>
       <div aria-hidden className="relative mb-4">
@@ -41,16 +83,23 @@ export function DocumentPicker() {
       <h3 aria-live="polite" className="max-w-full text-lg font-semibold wrap-anywhere">
         {file ? <bdi>{file.name}</bdi> : 'Drop your contract here'}
       </h3>
-      <p className="text-sm text-slate-600">{file ? 'Selected locally. Upload and review are unavailable.' : 'Select a single Microsoft Word document (.docx)'}</p>
-      {error && <ErrorState>{error}</ErrorState>}
-      <div className="mt-3 flex gap-2">
-        <Button onClick={() => input.current?.click()}><FolderOpen />{file ? 'Change file' : 'Choose file'}</Button>
-        {file && <Button variant="ghost" aria-label="Remove file" onClick={() => setFile(null)}><Trash2 /></Button>}
-      </div>
+      <p role="status" className="text-sm text-slate-600">{file ? fileSize(file.size) + ' · ' +
+        (progress === null ? 'Selected locally' : progress === 100 ? 'Extracting clauses…' : 'Uploading ' + progress + '%')
+        : 'Select a single Microsoft Word document (.docx)'}</p>
+      {progress !== null ? <>
+        <progress aria-label="Upload" max={100} value={progress} className="accent-blue-700" />
+        <Button onClick={() => reset()}>Cancel</Button>
+      </> :
+      <div className="mt-3 flex flex-wrap justify-center gap-2">
+        {file && <Button onClick={() => submit(file)}><Upload />Upload and parse</Button>}
+        <Button variant={file ? 'ghost' : 'default'} className="h-10 w-auto px-3" onClick={() => input.current?.click()}><FolderOpen />{file ? 'Change file' : 'Choose file'}</Button>
+        {file && <Button variant="ghost" aria-label="Remove file" onClick={() => reset()}><Trash2 /></Button>}
+      </div>}
     </div>
     <p className="flex items-center gap-2 border-t border-slate-200 px-5 py-4 text-sm text-slate-600 sm:px-7">
-      <LockKeyhole size={16} className="shrink-0" />Files stay on your device. Document upload is not enabled yet.
+      <LockKeyhole size={16} className="shrink-0" />Uploads are parsed in memory. Documents are not saved or sent to an AI model.
     </p>
-  </section>
+  </section>}
+  </>
 }
 
