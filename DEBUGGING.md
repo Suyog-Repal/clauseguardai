@@ -135,3 +135,10 @@ Both names and the common formats now work, invalid origins fail with a clear me
 - Jumping to a finding could scroll the whole app frame and push the header off screen, with no way back. `overflow: hidden` still allows scripted scrolling. The frame now uses `overflow: clip`, and each pane contains its own hidden labels. The browser check now tests for this.
 - Opening a finding from the overview did nothing visible if the Coverage or Activity tab was open. The tab is now part of the session, and opening a finding selects Findings.
 - Browser checks replayed saved live reports, so no Groq calls were made. They covered progress, cancel, quota error, complete, withheld and incomplete results at widths from 320 to 1440 pixels, with an axe WCAG A and AA scan.
+
+## Phase 6: decisions and export
+
+- PDF headings were not bold. Both weights of the bundled font had the same internal name, so the PDF library used one for both. Each file now has its own name, and a test checks this.
+- Running `npx tsc -b` writes compiled `.js` files into `src`, which Vite then prefers over the TypeScript source. The first browser run tested stale code because of this. Use `npm run typecheck`, which writes nothing.
+- A fourth view button made the contract toolbar too wide at 320 pixels. The browser check caught it.
+- Browser checks used saved live reports with the real export API. No Groq calls were made.

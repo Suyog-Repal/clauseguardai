@@ -17,11 +17,11 @@ multipart_schema = {"requestBody": {"required": True, "content": {
 
 
 async def read_upload(request: Request, limit: int,
-                      fields: int = 0) -> tuple[bytes, str, dict[str, str]]:
-    """Read one bounded DOCX and up to `fields` short text values into memory."""
+                      fields: int = 0, field_bytes: int = 1024) -> tuple[bytes, str, dict[str, str]]:
+    """Read one bounded DOCX and up to `fields` bounded text values into memory."""
     if request.headers.get("content-type", "").split(";")[0].lower() != "multipart/form-data":
         raise ParseError("multipart_required", 415)
-    budget = limit + 65536  # allow a bounded multipart envelope
+    budget = limit + fields * field_bytes + 65536  # allow a bounded multipart envelope
 
     async def bounded() -> AsyncIterator[bytes]:
         received = 0
@@ -32,7 +32,7 @@ async def read_upload(request: Request, limit: int,
             yield chunk
 
     parser = MultiPartParser(request.headers, bounded(), max_files=1, max_fields=fields,
-                             max_part_size=1024)
+                             max_part_size=field_bytes)
     parser.spool_max_size = budget
     try:
         form = await parser.parse()

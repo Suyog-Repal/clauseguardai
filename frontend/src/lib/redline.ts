@@ -1,10 +1,11 @@
+import type { Action, Decisions } from './decisions'
 import type { Finding, Recommendation, ReviewReport } from './reviews'
 
 export type Span = [start: number, end: number]
 export interface Part { kind: 'same' | 'del' | 'ins'; text: string }
 export interface Segment {
   text: string
-  mark?: { finding: Finding; kind: 'edit' | 'withheld' | 'evidence'; proposed: string | null }
+  mark?: { finding: Finding; kind: 'edit' | 'withheld' | 'evidence'; proposed: string | null; action?: Action }
 }
 
 const plain = (text: string) => text.replace(/[‘’‛]/g, "'").replace(/[“”‟]/g, '"').replace(/[‐‑‒–—]/g, '-')
@@ -51,7 +52,7 @@ export function diffWords(before: string, after: string): Part[] {
 }
 
 /** Split a clause into plain text and the passages that findings refer to. */
-export function segments(text: string, clauseId: string, report: ReviewReport | null): Segment[] {
+export function segments(text: string, clauseId: string, report: ReviewReport | null, decisions: Decisions = {}): Segment[] {
   if (!report) return [{ text }]
   const drafts = new Map(report.recommendations.map(r => [r.finding_id, r]))
   const marks: Array<{ span: Span; mark: NonNullable<Segment['mark']> }> = []
@@ -61,9 +62,14 @@ export function segments(text: string, clauseId: string, report: ReviewReport | 
   }
   const own = report.findings.filter(f => f.clause_id === clauseId)
   const draft = (f: Finding): Recommendation | undefined => drafts.get(f.id)
-  // Usable edits first: they never overlap one another, and they matter most.
-  for (const f of own) if (draft(f)?.proposed_text) place(draft(f)!.original_text, { finding: f, kind: 'edit', proposed: draft(f)!.proposed_text })
-  for (const f of own) if (draft(f)?.disposition === 'withheld') place(draft(f)!.original_text, { finding: f, kind: 'withheld', proposed: null })
+  // Usable edits first: approved ones first, then the rest.
+  const chosen = (f: Finding) => decisions[f.id]?.action
+  const rank = (f: Finding) => chosen(f) === 'accept' || chosen(f) === 'edit' ? 0 : 1
+  for (const f of [...own].sort((a, b) => rank(a) - rank(b))) {
+    const proposed = decisions[f.id]?.text ?? draft(f)?.proposed_text
+    if (proposed) place(draft(f)?.original_text, { finding: f, kind: 'edit', proposed, action: chosen(f) })
+  }
+  for (const f of own) if (draft(f)?.disposition === 'withheld' && chosen(f) !== 'edit') place(draft(f)!.original_text, { finding: f, kind: 'withheld', proposed: null })
   for (const f of own) {
     if (marks.some(m => m.mark.finding.id === f.id)) continue
     const quote = f.evidence.find(e => e.clause_id === clauseId)?.quote

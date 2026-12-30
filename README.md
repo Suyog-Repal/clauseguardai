@@ -37,7 +37,7 @@ A short contract uses about four requests and 15,000 tokens. On an 8,000 tokens-
 | REVIEW_LIMIT_PER_CLIENT | 5 | Reviews per client address in each window |
 | REVIEW_LIMIT_WINDOW_SECONDS | 3600 | Length of that window |
 | REVIEW_LIMIT_PER_DAY | 20 | Reviews per 24 hours, all clients together |
-| PARSE_LIMIT_PER_MINUTE | 30 | Parsed documents per client |
+| PARSE_LIMIT_PER_MINUTE | 30 | Parsed documents and exports per client |
 | TRUSTED_PROXY_HOPS | 0 | Reverse proxies in front of the API |
 
 Set the per-client, per-day or parse limit to 0 to turn it off. Behind a proxy, set TRUSTED_PROXY_HOPS correctly, or all users share one limit. Counters are kept in memory, so run one API process. Failed reviews count too.
@@ -68,12 +68,41 @@ The policy engine has no endpoint of its own. It runs as part of a contract revi
 
 Choose or drop one DOCX on the Review page. Selection stays local until you click **Upload and parse**. Parsing needs no Groq key.
 
-- **Contract** shows the extracted text with suggested changes in place. Switch between Markup, Original and With suggestions. Struck text is removed and plum underlined text is suggested. Plum is used instead of green because a suggestion is not an approval.
+- **Contract** shows the extracted text with suggested changes in place. Switch between Markup, Original, Suggested and Approved (only the changes you accepted). Struck text is removed and plum underlined text is suggested. Plum is used instead of green because a suggestion is not an approval.
 - **Findings** can be filtered by result, suggestion or escalation. Open one for its policy, evidence, proposed wording and checks. Selecting a finding moves the contract to it, and selecting marked text opens its finding.
+- **Decisions** sums up accepted, rejected, deferred, pending and escalated findings, and holds the exports.
 - **Coverage** lists every policy, and **Activity** shows how the review ran.
 - **Overview** sums up the open contract and links to the results that need a decision.
 
-Small screens show the findings and the contract as two tabs. There is no accept or reject action yet. The open contract and its results live in the browser tab and are lost on reload.
+Small screens show the findings and the contract as two tabs. The open contract, results, decisions and notes live in the browser tab and are lost on reload. The page warns you first.
+
+### Decisions
+
+Every finding that needs a person starts as **Pending**. Only a click changes that.
+
+- **Accept** uses the suggested wording. It is unavailable when the wording was withheld or still has a blank to fill in.
+- **Edit** saves your own wording and accepts it. ClauseGuard does not check your wording against the policy, and the report says so.
+- **Reject** keeps the original wording. For a finding without a suggestion, the button reads **Keep as is**.
+- **Defer** leaves the decision for later.
+
+Each finding can have a note. **Undo** reverses the last decision, one step at a time. Notes are not part of undo. Running the review again, replacing the document or starting over discards decisions after a confirmation.
+
+### Exports
+
+- **PDF report** and **Word report** have the same content: contract details, findings, evidence, proposed changes, confidence, decisions, notes and unresolved risks. An incomplete review says so on the first page.
+- **Revised contract** is a copy of the original DOCX with only the changes you accepted. They are written in directly, not as tracked changes, so compare it with the original before sending it.
+
+A change is left out of the revised contract, with the reason shown, when:
+
+- its clause has unresolved tracked changes
+- another accepted change claims the same words (both are left out)
+- it runs across paragraphs, or touches a link, field, note, image, text box, content control, tab or line break
+- the original wording is not found exactly once
+- the document is digitally signed
+
+The reviewer name is self-entered and not verified. No export is a legal approval.
+
+`POST /api/v1/contracts/export` takes multipart fields `file` (the original DOCX) and `request` (JSON with `format`, `report`, `entries` and `reviewer`). `format` is `report_pdf`, `report_docx` or `revised_docx`. The reply has `filename`, `media_type`, base64 `content` (null when no change could be applied), `applied` and `withheld`. It makes no model call, stores nothing and counts towards PARSE_LIMIT_PER_MINUTE. Codes are `export_mismatch` (409), and `invalid_export`, `decision_not_allowed`, `placeholder_wording` and `invalid_wording` (422).
 
 ### Tracked changes
 

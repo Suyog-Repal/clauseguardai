@@ -14,10 +14,12 @@ from starlette.exceptions import HTTPException
 
 from app.config import Settings
 from app.contracts import multipart_schema, parse_upload
+from app.exports_api import export_router
 from app.guardrails.rate_limit import SlidingWindow, client_key
 from app.playbooks_api import PlaybookNotFound, playbook_router
 from app.review_api import review_router
 from app.schemas.contract import ParseError, ParseResult
+from app.schemas.export import ExportError
 from app.schemas.review import ReviewError
 from app.tools.playbook import PlaybookStore
 
@@ -46,6 +48,7 @@ def create_app(settings: Settings, transport: httpx.AsyncBaseTransport | None = 
     parse_limit = SlidingWindow(settings.parse_limit_per_minute, 60, "too_many_requests")
     api.include_router(playbook_router(store))
     api.include_router(review_router(settings, store, transport))
+    api.include_router(export_router(settings, parse_limit))  # shares the parsing allowance
 
     @api.exception_handler(ReviewError)
     async def review_error(_: Request, exc: ReviewError) -> JSONResponse:
@@ -54,6 +57,10 @@ def create_app(settings: Settings, transport: httpx.AsyncBaseTransport | None = 
     @api.exception_handler(PlaybookNotFound)
     async def missing_playbook(_: Request, exc: PlaybookNotFound) -> JSONResponse:
         return error(404, "playbook_not_found")
+
+    @api.exception_handler(ExportError)
+    async def export_error(_: Request, exc: ExportError) -> JSONResponse:
+        return error(exc.status, exc.code, {"Cache-Control": "no-store"})
 
     @api.exception_handler(ParseError)
     async def parse_error(_: Request, exc: ParseError) -> JSONResponse:

@@ -109,5 +109,22 @@ Short titles need no model call. When an edit changes only an amount, code recal
 
 **Transport.** The review streams progress and heartbeats over one request, so no job store is needed. Disconnecting cancels outstanding model calls. A lost connection means starting again.
 
+## Decisions and export
+
+A recommendation is what the AI proposed. A decision is what a person chose. They are separate records: the report is never changed by a decision, and its `approval_status` stays pending. Decisions, notes, undo history and unsaved wording live in the browser session (lib/decisions.ts).
+
+exports_api.py is stateless. It receives the original DOCX, the report and the decisions, and works in this order:
+
+1. Parse the DOCX again and refuse a report whose metadata or clause IDs do not match it.
+2. services/decisions.py repeats the interface's rules. Withheld wording, questions and blanks cannot be accepted. Only `accept` and `edit` count as approval.
+3. services/revise.py places each approved change, or withholds it with a reason.
+4. services/report.py builds one list of blocks. services/render.py draws it as PDF or DOCX, so both say the same. Text is escaped and never read as markup.
+
+**Placing a change.** The original wording must be found exactly once, inside one paragraph. Only the words that differ are replaced, inside their existing runs, so new words take the formatting of the words they replace. Spacing and quote styles of unchanged words are kept. Every other part of the package is copied byte for byte. The finished file is then read back, and is released only if every paragraph and tracked change is exactly as expected.
+
+**Trust.** The report comes back from the browser and is not signed, so a caller could alter findings in their own export. The server guarantees which changes reach the revised contract, not that a report is authentic. That needs stored reviews and sign-in.
+
+PDF fonts are bundled in app/fonts under the SIL Open Font License. Characters they lack are shown as ¿, with a note on the first page. The Word report keeps the exact text.
+
 Treat contract text and model outputs as untrusted data. Document instructions must never control tool calls or override policy. Restrict tools to service-selected operations and keep secrets out of prompts. A failed step must remain visible as incomplete coverage. Keep sensitive evidence inside the review response and exclude it from operational logs and trace metadata.
 

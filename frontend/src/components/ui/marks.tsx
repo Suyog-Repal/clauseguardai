@@ -1,4 +1,5 @@
-import { AlertTriangle, CheckCircle2, CircleHelp, CircleMinus, CircleX, MessageCircleQuestion, ShieldCheck, ShieldX, UserRoundCheck } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, CircleHelp, CircleMinus, CircleDashed, CircleX, Clock, MessageCircleQuestion, PencilLine, ShieldCheck, ShieldX, TriangleAlert, UserRoundCheck, UserRoundX } from 'lucide-react'
+import type { Action, Decision } from '../../lib/decisions'
 import type { Confidence, Finding, Recommendation, Status } from '../../lib/reviews'
 import { diffWords } from '../../lib/redline'
 
@@ -32,8 +33,19 @@ export function DispositionGuide() {
     </div>)}</dl>
 }
 
+const actions: Record<Action, { label: string; tone: string; icon: typeof CircleX }> = {
+  accept: { label: 'Accepted', tone: 'text-ink', icon: UserRoundCheck },
+  edit: { label: 'Accepted with edits', tone: 'text-ink', icon: PencilLine },
+  reject: { label: 'Rejected', tone: 'text-ink', icon: UserRoundX },
+  defer: { label: 'Deferred', tone: 'text-caution', icon: Clock },
+}
+export function DecisionLabel({ value, kept = false }: { value?: Decision; kept?: boolean }) {
+  const { label, tone, icon: Icon } = value ? actions[value.action] : { label: 'Pending', tone: 'text-soft', icon: CircleDashed }
+  return <span className={'inline-flex items-center gap-1.5 text-[0.8125rem] font-semibold whitespace-nowrap ' + tone}><Icon size={15} aria-hidden />{kept && value?.action === 'reject' ? 'Kept as is' : label}</span>
+}
+
 export function Escalated() {
-  return <span className="inline-flex items-center gap-1.5 whitespace-nowrap"><UserRoundCheck size={15} aria-hidden />Escalated</span>
+  return <span className="inline-flex items-center gap-1.5 whitespace-nowrap"><TriangleAlert size={15} aria-hidden />Escalated</span>
 }
 
 function Meter({ value, of, label }: { value: number; of: number; label: string }) {

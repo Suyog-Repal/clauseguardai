@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { ArrowRight } from 'lucide-react'
 import { label, listPlaybooks, type PlaybookSummary } from '../lib/playbooks'
+import { draftsOf, tally } from '../lib/decisions'
 import { byRisk } from '../lib/redline'
 import type { Session } from '../lib/session'
 import { Sheet, Skeleton } from './States'
 import { Button } from './ui/button'
-import { DispositionGuide, DispositionLabel, StatusLabel } from './ui/marks'
+import { DecisionLabel, DispositionGuide, DispositionLabel, StatusLabel } from './ui/marks'
 
 function Current({ session, openReview, openFinding }: { session: Session; openReview: () => void; openFinding: (id: string) => void }) {
   const { contract, report } = session
@@ -17,23 +18,23 @@ function Current({ session, openReview, openFinding }: { session: Session; openR
     <Button className="mt-6" onClick={openReview}>Open the workspace<ArrowRight /></Button>
   </section>
   const count = (n: number, one: string, many = one + 's') => [n, n === 1 ? one : many] as const
-  const by = (d: string) => report.recommendations.filter(r => r.disposition === d).length
-  const drafts = new Map(report.recommendations.map(r => [r.finding_id, r]))
-  const first = [...report.findings].sort(byRisk).filter(f => f.status !== 'COMPLIANT' && f.status !== 'NOT_APPLICABLE' || f.requires_human_review)
+  const t = tally(report, session.decisions)
+  const drafts = draftsOf(report)
+  const first = [...t.open].sort((a, b) => Number(!!session.decisions[a.id]) - Number(!!session.decisions[b.id]) || byRisk(a, b))
   return <section>
     <p className="text-sm text-soft wrap-anywhere">{name}</p>
-    <h1 className="mt-1 text-3xl font-semibold tracking-tight text-balance sm:text-4xl">{report.status === 'incomplete' ? 'This review is incomplete' : `${first.length} ${first.length === 1 ? 'result needs' : 'results need'} a decision`}</h1>
+    <h1 className="mt-1 text-3xl font-semibold tracking-tight text-balance sm:text-4xl">{report.status === 'incomplete' ? 'This review is incomplete' : t.pending ? `${t.pending} ${t.pending === 1 ? 'result needs' : 'results need'} a decision` : 'Every result has a decision'}</h1>
     <p className="mt-3 max-w-prose text-soft">{report.conclusion}</p>
     <dl className="mt-8 grid grid-cols-2 border-y border-line sm:grid-cols-4">
-      {[count(report.findings.filter(f => f.status === 'VIOLATION').length, 'policy violation'), count(report.findings.filter(f => f.requires_human_review).length, 'escalated', 'escalated'),
-        count(by('verified_suggestion'), 'verified suggestion'), count(by('review_required') + by('withheld') + by('clarification'), 'open or withheld', 'open or withheld')].map(([n, text], i) =>
+      {[count(t.accepted + t.edited, 'accepted', 'accepted'), count(t.rejected + t.kept, 'rejected or kept', 'rejected or kept'),
+        count(t.pending + t.deferred, 'pending or deferred', 'pending or deferred'), count(t.escalated, 'escalated', 'escalated')].map(([n, text], i) =>
         <div key={text} className={'flex flex-col-reverse py-5 pr-4 ' + (i % 2 ? 'border-l border-line pl-5 ' : i ? 'sm:border-l sm:border-line sm:pl-5 ' : '') + (i > 1 ? 'max-sm:border-t max-sm:border-line' : '')}><dt className="text-sm text-soft">{text}</dt><dd className="text-4xl font-semibold tracking-tight tabular-nums">{n}</dd></div>)}
     </dl>
-    <h2 className="mt-10 mb-2 text-lg font-semibold">Start with these</h2>
+    <h2 className="mt-10 mb-2 text-lg font-semibold">Decisions</h2>
     <ul className="divide-y divide-line border-y border-line">{first.map(f => <li key={f.id}><button onClick={() => openFinding(f.id)}
-      className="group grid w-full gap-x-6 gap-y-1 py-3.5 text-left text-sm transition-colors hover:bg-paper sm:grid-cols-[1fr_8rem_13rem_1rem] sm:items-center">
+      className="group grid w-full gap-x-6 gap-y-1 py-3.5 text-left text-sm transition-colors hover:bg-paper sm:grid-cols-[1fr_8rem_13rem_10rem_1rem] sm:items-center">
       <span className="text-base font-semibold">{f.title}</span><StatusLabel status={f.status} />
-      <span>{drafts.get(f.id) && <DispositionLabel value={drafts.get(f.id)!.disposition} />}</span>
+      <span>{drafts.get(f.id) && <DispositionLabel value={drafts.get(f.id)!.disposition} />}</span><DecisionLabel value={session.decisions[f.id]} kept={!drafts.has(f.id)} />
       <ArrowRight size={16} aria-hidden className="text-soft transition-transform group-hover:translate-x-0.5 max-sm:hidden" /></button></li>)}</ul>
     <Button className="mt-6" onClick={openReview}>Open the workspace<ArrowRight /></Button>
   </section>

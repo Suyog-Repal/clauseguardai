@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, Check, CircleAlert, LoaderCircle, RefreshCw, X } from 'lucide-react'
+import { AlertTriangle, Check, CircleAlert, Download, LoaderCircle, RefreshCw, X } from 'lucide-react'
 import { flushSync } from 'react-dom'
 import type { ParsedContract } from '../lib/api'
+import { confirmLoss, hasWork } from '../lib/decisions'
 import { fileSize } from '../lib/files'
 import { listPlaybooks } from '../lib/playbooks'
 import { byRisk, clauseTitle, scrollTo } from '../lib/redline'
 import { reviewContract, steps, type Finding, type Progress, type Step } from '../lib/reviews'
-import type { Session, SessionProps } from '../lib/session'
+import { noDecisions, type Session, type SessionProps } from '../lib/session'
 import { ContractDocument } from './ContractDocument'
 import { Findings } from './Findings'
 import { ErrorState } from './States'
@@ -78,13 +79,21 @@ export function Workspace({ session, update, file, parsed, replace, reset }: Ses
   const [error, setError] = useState<string | null>(null)
   const active = useRef<AbortController | null>(null)
   useEffect(() => () => active.current?.abort(), [])
+  const unsaved = hasWork(session)
+  useEffect(() => { // decisions live in this tab only
+    if (!unsaved) return
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [unsaved])
   const flagged = clauses.filter(c => c.requires_human_review).length
 
   async function start() {
+    if (!confirmLoss(session)) return
     const controller = new AbortController()
     active.current = controller
     setError(null)
-    update({ report: null, selected: null, panel: 'Findings', tab: 'review' })
+    update({ report: null, selected: null, panel: 'Findings', tab: 'review', ...noDecisions })
     setProgress({ step: 'parse', completed: 0, total: 0 })
     try {
       const playbook = (await listPlaybooks(controller.signal))[0]
@@ -124,6 +133,11 @@ export function Workspace({ session, update, file, parsed, replace, reset }: Ses
     scrollTo('finding-' + id, 'start')
   }
 
+  function openExport() {
+    flushSync(() => update({ panel: 'Decisions', tab: 'review' }))
+    scrollTo('reviewer')
+  }
+
   return <div className="flex flex-col lg:h-full">
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line bg-paper px-4 py-2.5 sm:px-6">
       <div className="min-w-0 flex-1 basis-56">
@@ -132,7 +146,7 @@ export function Workspace({ session, update, file, parsed, replace, reset }: Ses
           {parsed.requires_human_review && <span className="flex items-center gap-1 font-semibold text-caution"><AlertTriangle size={13} aria-hidden />
             Human review required{flagged > 0 && ` · ${flagged} revised`}{removed.length > 0 && ` · ${removed.length} removed`}</span>}</p>
       </div>
-      <div className="-mx-2 flex sm:mx-0"><Button variant="ghost" onClick={replace}><RefreshCw />Replace document</Button><Button variant="ghost" onClick={reset}>Start over</Button></div>
+      <div className="-mx-2 flex flex-wrap sm:mx-0">{report && <Button variant="outline" className="mx-2" onClick={openExport}><Download />Export</Button>}<Button variant="ghost" onClick={() => { if (confirmLoss(session)) replace() }}><RefreshCw />Replace document</Button><Button variant="ghost" onClick={() => { if (confirmLoss(session)) reset() }}>Start over</Button></div>
     </div>
     {report?.status === 'incomplete' && <div role="alert" className="border-b border-risk/25 bg-risk-tint px-4 py-3 text-sm text-risk sm:px-6">
       <p className="flex items-center gap-2 font-semibold"><CircleAlert size={16} aria-hidden />This review is incomplete</p>
@@ -147,11 +161,11 @@ export function Workspace({ session, update, file, parsed, replace, reset }: Ses
     <div className="lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_25rem] xl:grid-cols-[15rem_minmax(0,1fr)_27.5rem]">
       <Outline parsed={parsed} session={session} current={current} jump={jump} />
       <div className={'min-w-0 lg:grid lg:min-h-0 ' + (tab === 'contract' ? '' : 'max-lg:hidden')}>
-        <ContractDocument parsed={parsed} report={report} selected={selected} current={current} jump={jump} pick={pick} /></div>
+        <ContractDocument parsed={parsed} report={report} decisions={session.decisions} selected={selected} current={current} jump={jump} pick={pick} /></div>
       <section aria-label="AI review" className={'relative min-w-0 border-line lg:overflow-y-auto lg:border-l ' + (tab === 'review' ? '' : 'max-lg:hidden')}>
         <p role="status" className="sr-only">{report && 'The review has finished.'}</p>
         {progress ? <Running progress={progress} cancel={cancel} />
-          : report ? <Findings report={report} view={session.panel} setView={panel => update({ panel })} selected={selected} choose={id => update({ selected: id })} show={follow} rerun={start} />
+          : report ? <Findings session={session} update={update} pick={pick} report={report} selected={selected} choose={id => update({ selected: id })} show={follow} rerun={start} />
             : <Start start={start} error={error} />}
       </section>
     </div>
